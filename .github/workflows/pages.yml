@@ -27,7 +27,7 @@ jobs:
           uv venv -p 3.12 .venv
           uv pip install -p .venv -r requirements.txt
           .venv/bin/python scripts/build_static.py
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@v4
         with: { path: dist }
       - id: d
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4
