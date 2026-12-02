@@ -97,8 +97,6 @@ pre.mail{white-space:pre-wrap;background:#f6f5f1;border-radius:10px;padding:12px
       <div class="sub">Ингредиенты, готовая продукция, упаковка — с контактами, условиями и оценкой «с кем связаться первым»</div>
     </div>
     <div class="spacer"></div>
-    <span id="mode" class="badge">…</span>
-    <button class="btn ghost sm" onclick="openHowto()">Как это работает</button>
     <button class="btn ghost sm" onclick="exportCsv()">Экспорт CSV</button>
   </div>
 </header>
@@ -174,7 +172,8 @@ const store = {
 
 async function load(){
   try{
-    const r = await fetch("api/health", {cache:"no-store"});
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2000);
+    const r = await fetch("api/health", {cache:"no-store", signal: ctl.signal});
     if(r.ok && (await r.json()).mode === "api") state.api = true;
   }catch(e){}
   let payload = {suppliers: []};
@@ -192,8 +191,6 @@ async function load(){
     if(!state.api){ s.stage = local[s.id]?.stage || "new"; s.note = local[s.id]?.note || ""; }
     if(s.score === undefined) s.score = 0;
   });
-  $("mode").textContent = state.api ? "Парсер подключён" : "Демо: данные собраны 02.12.2026";
-  $("mode").className = "badge" + (state.api ? " live" : "");
   $("liveDesc").innerHTML = state.api
     ? "Сервис найдёт карточки производителей в каталоге ProductCenter и сайты оптовиков через поисковик, зайдёт на сайты за контактами, ценами, мин. партией и документами. Берёт категорию и город из фильтров выше."
     : "Это демо-версия без сервера: показаны " + state.data.length + " поставщиков, которых парсер уже собрал из открытых источников. Сбор новых работает в полной версии (FastAPI backend) — запуск одной командой, см. README в репозитории.";
@@ -441,15 +438,6 @@ function markContacted(id){ const s = state.data.find(x=>x.id===id); if(s.stage=
 async function copyMail(id){
   try{ await navigator.clipboard.writeText($("mailText").textContent); }catch(e){}
   markContacted(id);
-}
-
-function openHowto(){
-  openModal(`<h2>Как это работает</h2><div class="howto">
-    <div><h3>1. Сбор</h3>Backend ищет поставщиков по категории и городу: каталог производителей ProductCenter.ru (там есть «мин. партия», «цена от», реквизиты и отметка ФНС о ликвидации) и сайты оптовиков из поисковой выдачи.</div>
-    <div><h3>2. Разбор и обогащение</h3>Из карточки берутся контакты, ИНН, цена, мин. заказ; затем парсер заходит на сайт поставщика (главная, «Контакты», «Доставка») и дополняет пустые поля: телефоны, email, упоминания сертификатов, условия доставки.</div>
-    <div><h3>3. Очистка и оценка</h3>Дубли склеиваются по ИНН и домену. Каждый поставщик получает прозрачный балл 0–100 и предупреждения о рисках (ликвидация, нет ИНН, молодая компания).</div>
-    <div><h3>4. Работа закупщика</h3>Фильтры по категории, региону и условиям; сравнение до 4 поставщиков в таблице; статус воронки и заметки; шаблон запроса КП; выгрузка в CSV/Excel.</div>
-  </div><p class="src">Источник каждого поставщика указан в карточке — данные можно перепроверить в один клик. Поля, которых нет в источнике, помечены «не указано»: сервис не додумывает данные.</p>`);
 }
 
 function exportCsv(){
