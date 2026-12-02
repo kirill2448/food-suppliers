@@ -141,3 +141,13 @@ def test_db_merges_same_inn(tmp_path, monkeypatch):
                      "phones": ["+7 (495) 178-05-58"], "status": "active"}])
     rows = {s["id"]: s for s in db.list_suppliers()}
     assert len(rows) == n and rows["pc-28026"]["note"] == "звонили"
+
+
+def test_real_client_headers_are_valid():
+    """Заголовки HTTP — только ASCII: кириллица в User-Agent роняла сбор на реальном клиенте."""
+    for k, v in pipeline.HEADERS.items():
+        v.encode("ascii")
+    f = pipeline.Fetcher()  # настоящий клиент с заголовками по умолчанию
+    req = f.client.build_request("GET", "https://productcenter.ru/search/?q=паприка")
+    assert req.headers["user-agent"].startswith("Mozilla/5.0")
+    asyncio.run(f.close())

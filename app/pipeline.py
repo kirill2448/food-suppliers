@@ -15,7 +15,7 @@ from .parsers import productcenter, search, website
 log = logging.getLogger("pipeline")
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; FoodSupplierFinder/1.0; прототип для поиска поставщиков)",
+    "User-Agent": "Mozilla/5.0 (compatible; FoodSupplierFinder/1.0; +supplier-search prototype)",
     "Accept-Language": "ru-RU,ru;q=0.9",
 }
 REQUEST_DELAY = 0.7  # вежливая пауза между запросами к одному сайту, сек
