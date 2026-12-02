@@ -208,6 +208,8 @@ async def run(category: str, city: str = "", max_links: int = 12,
     fetcher = fetcher or Fetcher()
     try:
         progress(f"Ищу источники: «{category}» {city}".strip())
+        if city and not regions.from_city(city) and city.lower() not in productcenter.REGION_SLUGS:
+            progress(f"Город «{city}» не найден в справочнике: ищу по всей России, город учитывается только в тексте запроса")
         cards, sites = await discover(fetcher, category, city, max_links, progress)
         progress(f"Кандидатов: карточек каталога {len(cards)}, сайтов {len(sites)}")
         if not cards and not sites:

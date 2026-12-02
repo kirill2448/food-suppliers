@@ -86,3 +86,12 @@ def test_query_sanitizing(client):
     assert pipeline.plural(1, "карточка", "карточки", "карточек") == "1 карточка"
     assert pipeline.plural(12, "карточка", "карточки", "карточек") == "12 карточек"
     assert pipeline.plural(23, "карточка", "карточки", "карточек") == "23 карточки"
+
+
+def test_interrupted_jobs_marked_on_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "r.sqlite3")
+    db.init(seed=False)
+    job = db.create_job("мука", "")
+    db.init(seed=False)  # «перезапуск»
+    j = db.get_job(job)
+    assert j["status"] == "error" and "перезапущен" in j["log"][-1]

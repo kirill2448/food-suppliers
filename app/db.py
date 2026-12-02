@@ -42,6 +42,9 @@ def init(seed: bool = True) -> None:
         cols = [r["name"] for r in c.execute("PRAGMA table_info(jobs)")]
         if "result_ids" not in cols:  # миграция базы предыдущей версии
             c.execute("ALTER TABLE jobs ADD COLUMN result_ids TEXT DEFAULT '[]'")
+        # сбор выполняется в процессе сервера: после перезапуска «висящие» задачи честно помечаем прерванными
+        c.execute("UPDATE jobs SET status='error', log=json_insert(log, '$[#]', 'Прервано: сервер был перезапущен') "
+                  "WHERE status='running'")
         empty = c.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0
     if seed and empty and SEED_PATH.exists():
         upsert_many(json.loads(SEED_PATH.read_text("utf-8"))["suppliers"])
