@@ -47,6 +47,12 @@ def init(seed: bool = True) -> None:
 def upsert_many(items: list[dict]) -> None:
     with conn() as c:
         for s in items:
+            # Повторный сбор не плодит дубли: тот же ИНН — та же запись (заметки закупщика сохраняются)
+            if s.get("inn"):
+                row = c.execute("SELECT id FROM suppliers WHERE json_extract(data, '$.inn') = ? AND id != ?",
+                                (s["inn"], s["id"])).fetchone()
+                if row:
+                    s = {**s, "id": row["id"]}
             s = scoring.apply(s)
             c.execute(
                 "INSERT INTO suppliers(id, data, updated_at) VALUES(?,?,?) "

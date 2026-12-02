@@ -37,40 +37,45 @@ class Fetcher:
                 log.info("fail %s: %s", url, e)
         return None
 
-    async def post(self, url: str, data: dict) -> Optional[str]:
-        try:
-            r = await self.client.post(url, data=data)
-            return r.text if r.status_code == 200 else None
-        except httpx.HTTPError:
-            return None
-
     async def close(self):
         await self.client.aclose()
 
 
-async def discover(fetcher: Fetcher, category: str, city: str, max_links: int) -> tuple[list[str], list[str]]:
-    """Возвращает (карточки каталога, прочие сайты-кандидаты)."""
+async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
+                   progress: Callable[[str], None] = lambda m: None) -> tuple[list[str], list[str]]:
+    """Возвращает (карточки каталога, прочие сайты-кандидаты).
+
+    Порядок источников: 1) поиск по каталогу ProductCenter (сначала с городом, потом без),
+    2) рубрика каталога, если категория известна, 3) поисковик DuckDuckGo — сайты оптовиков."""
     cards: list[str] = []
     sites: list[str] = []
+
+    queries = [f"{category} {city}".strip(), category] if city else [category]
+    for q in queries:
+        html = await fetcher.get(productcenter.search_url(q))
+        found = productcenter.parse_catalog(html or "")
+        progress(f"Каталог ProductCenter, поиск «{q}»: {len(found)} карточек")
+        cards += found
 
     cat_url = productcenter.catalog_url(category, city)
     if cat_url:
         html = await fetcher.get(cat_url)
-        if html:
-            cards += productcenter.parse_catalog(html)
+        cards += productcenter.parse_catalog(html or "")
 
     for q in search.build_queries(category, city):
-        html = await fetcher.post(search.DDG_URL, {"q": q, "kl": "ru-ru"})
-        for res in search.parse_ddg(html or ""):
+        html = await fetcher.get(search.ddg_url(q))
+        if html is None or search.ddg_blocked(html):
+            progress("Поисковик DuckDuckGo не ответил или ограничил запросы — продолжаю с каталогом")
+            break
+        for res in search.parse_ddg(html):
             url = res["url"]
             if productcenter.is_card_url(url):
                 cards.append(url)
             elif "productcenter.ru" not in url and search.is_supplier_candidate(url):
-                root = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
-                sites.append(root)
+                sites.append(f"{urlparse(url).scheme}://{urlparse(url).netloc}")
 
-    dedup = lambda xs: list(dict.fromkeys(xs))
-    return dedup(cards)[:max_links], dedup(sites)[: max(3, max_links // 2)]
+    cards = productcenter.prefer_products(list(dict.fromkeys(cards)))
+    return cards[:max_links], list(dict.fromkeys(sites))[: max(3, max_links // 2)]
 
 
 async def enrich_from_site(fetcher: Fetcher, supplier: dict) -> dict:
@@ -119,7 +124,7 @@ async def run(category: str, city: str = "", max_links: int = 12,
     fetcher = fetcher or Fetcher()
     try:
         progress(f"Ищу источники: «{category}» {city}".strip())
-        cards, sites = await discover(fetcher, category, city, max_links)
+        cards, sites = await discover(fetcher, category, city, max_links, progress)
         progress(f"Найдено карточек каталога: {len(cards)}, сайтов: {len(sites)}")
         if not cards and not sites:
             progress("Источники не ответили или ничего не нашли: проверьте доступ сервера в интернет "

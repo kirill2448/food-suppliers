@@ -59,6 +59,23 @@ def catalog_url(category: str, city: str = "") -> Optional[str]:
     return f"{BASE}/products/{region}/{slug}" if region else f"{BASE}/products/{slug}"
 
 
+def search_url(query: str) -> str:
+    """Встроенный поиск каталога: работает по любому товару, а не только по рубрикам."""
+    from urllib.parse import quote
+    return f"{BASE}/search/?q={quote(query)}"
+
+
+def prefer_products(links: list[str]) -> list[str]:
+    """В выдаче рядом стоят карточка товара и карточка её производителя с тем же номером.
+    Оставляем товар: там есть «мин. партия» и «цена от», а реквизиты те же."""
+    product_ids = {m.group(2) for l in links if (m := CARD_RE.match(_path(l))) and m.group(1) == "products"}
+    return [l for l in links if not ((m := CARD_RE.match(_path(l))) and m.group(1) == "producers" and m.group(2) in product_ids)]
+
+
+def _path(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?productcenter\.ru", "", url).split("?")[0]
+
+
 def is_card_url(url: str) -> bool:
     path = re.sub(r"^https?://(www\.)?productcenter\.ru", "", url)
     return bool(CARD_RE.match(path.split("?")[0]))
@@ -81,6 +98,32 @@ def _field(text: str, label: str) -> Optional[str]:
     return val or None
 
 
+END_MARKERS = ("\nПохожие товары", "\nПродукция компании", "\nКомпания на карте", "\nДругие производители")
+
+
+def main_block(text: str, title: str) -> str:
+    """Часть страницы о самой компании: от заголовка до блоков с чужими товарами.
+
+    Ниже карточки сайт показывает «Похожие товары» других производителей с их ценами —
+    без обрезки парсер приписал бы поставщику чужую цену."""
+    start = text.find("\n" + title + "\n") if title else -1
+    start = start if start >= 0 else 0
+    ends = [i for m in END_MARKERS if (i := text.find(m, start)) > 0]
+    return text[start:min(ends)] if ends else text[start:]
+
+
+def company_title(text: str) -> str:
+    """Название компании-поставщика: строка перед «N отзыв(ов)» над блоком контактов."""
+    i = text.find("\nКонтактная информация")
+    if i < 0:
+        return ""
+    before = text[:i].split("\n")
+    for k in range(len(before) - 1, max(0, len(before) - 6), -1):
+        if re.match(r"^\d+\s+отзыв", before[k]) and k > 0:
+            return before[k - 1].strip()
+    return ""
+
+
 def parse_catalog(html: str) -> list[str]:
     """Ссылки на карточки товаров/производителей со страницы каталога."""
     soup = BeautifulSoup(html, "html.parser")
@@ -96,9 +139,11 @@ def parse_catalog(html: str) -> list[str]:
 
 def parse_card(html: str, url: str) -> dict:
     """Разбор карточки товара или производителя в словарь поставщика."""
-    soup, text = page_text(html)
+    soup, full = page_text(html)
     h1 = soup.find("h1")
     title = extract.clean_space(h1.get_text(" ")) if h1 else ""
+    text = main_block(full, title)
+    company = company_title(text)
 
     fields = {k: _field(text, v) for k, v in LABELS.items()}
     city_m = re.search(r"\bг\.\s?([А-ЯЁ][а-яё\-]+(?:[ \-][А-ЯЁ][а-яё]+)?)", text)
@@ -137,8 +182,8 @@ def parse_card(html: str, url: str) -> dict:
     m_id = CARD_RE.match(re.sub(r"^https?://(www\.)?productcenter\.ru", "", url).split("?")[0])
 
     return {
-        "id": f"pc-{m_id.group(2)}" if m_id else url,
-        "name": title,
+        "id": f"pc-{m_id.group(1)[:4]}-{m_id.group(2)}" if m_id else url,
+        "name": company or (title if m_id and m_id.group(1) == "producers" else "") or fields["legal_name"] or title,
         "legal_name": fields["legal_name"] or "",
         "inn": inn or "",
         "status": "liquidated" if liquidation else ("active" if inn else "unknown"),

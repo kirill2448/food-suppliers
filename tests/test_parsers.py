@@ -22,7 +22,7 @@ def test_extract_basics():
 
 def test_productcenter_card():
     s = productcenter.parse_card(read("pc_card.html"), "https://productcenter.ru/products/110567/muka")
-    assert s["id"] == "pc-110567"
+    assert s["id"] == "pc-prod-110567"
     assert s["city"] == "Москва"
     assert s["inn"] == "501209247365"
     assert s["registered"] == "2017-11-02"
@@ -34,6 +34,22 @@ def test_productcenter_card():
     assert s["has_documents"] and "ГОСТ" in s["certificates_text"]
     assert s["delivery_scope"] == "Россия"
     assert s["status"] == "active"
+
+
+def test_productcenter_real_page_structure():
+    """Структура настоящей карточки: метка и значение — в разных строках, внизу «Похожие товары»
+    с ценами других компаний, в шапке — чужой город."""
+    s = productcenter.parse_card(read("pc_card_real.html"), "https://productcenter.ru/products/97036/muka-pshienichnaia")
+    assert s["name"] == "Производитель растительного масла «Бунге СНГ»"
+    assert s["products"] == ["Мука пшеничная"]
+    assert s["price_from"] is None and s["price_text"] == "Договорная"   # не 36,50 из «Похожих товаров»
+    assert s["moq_kg"] == 20000
+    assert s["city"] == "Москва"
+    assert s["inn"] == "7743084941" and s["registered"] == "2004-03-01"
+    assert s["phones"] == ["+7 (495) 721-18-18"] and s["emails"] == ["bungepro@bunge.com"]
+    assert s["website"] == "https://bungepro.ru"
+    assert s["has_documents"] and "ГОСТ" in s["certificates_text"]
+    assert "ВЕЛИКИЙ" not in s["certificates_text"].upper()
 
 
 def test_productcenter_liquidated():
@@ -48,6 +64,13 @@ def test_catalog_and_urls():
     assert len(links) == 3 and all(productcenter.is_card_url(l) for l in links)
     assert productcenter.catalog_url("Мука", "Москва").endswith("r-moskovskaia-obl-191/c-moskva-3109/catalog-muka-591")
     assert productcenter.catalog_url("неизвестно") is None
+
+
+def test_prefer_products_and_search_url():
+    links = ["https://productcenter.ru/products/1/a", "https://productcenter.ru/producers/1/b",
+             "https://productcenter.ru/producers/2/c"]
+    assert productcenter.prefer_products(links) == [links[0], links[2]]
+    assert productcenter.search_url("дой-пак").startswith("https://productcenter.ru/search/?q=")
 
 
 def test_ddg_results():
@@ -80,13 +103,17 @@ def test_pipeline_end_to_end_offline():
         "https://productcenter.ru/products/95388/muka-vitannur-vitannur": read("pc_card_liquidated.html"),
         "https://productcenter.ru/producers/28026/mukomoloff": read("pc_card.html"),
         "https://html.duckduckgo.com/html/": read("ddg.html"),
+        "https://productcenter.ru/search/": read("pc_catalog.html"),
         "https://flour-opt.example-mill.ru": read("site.html"),
         "https://flour-opt.example-mill.ru/contacts": read("site_contacts.html"),
         "https://flour-opt.example-mill.ru/dostavka": read("site_contacts.html"),
     }
 
     def handler(request: httpx.Request):
-        url = str(request.url).rstrip("/")
+        url = str(request.url)
+        if "duckduckgo" in url or "/search/" in url:   # поисковые запросы: ответ не зависит от q
+            url = url.split("?")[0]
+        url = url.rstrip("/")
         body = {k.rstrip("/"): v for k, v in routes.items()}.get(url)
         return httpx.Response(200, text=body, headers={"content-type": "text/html"}) if body else httpx.Response(404)
 
@@ -100,3 +127,15 @@ def test_pipeline_end_to_end_offline():
     assert web["has_documents"] and web["moq_kg"] == 1000
     assert all("Мука" in s["categories"] for s in out)
     assert len(out) == 3
+
+
+def test_db_merges_same_inn(tmp_path, monkeypatch):
+    from app import db
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.sqlite3")
+    db.init(seed=True)
+    n = len(db.list_suppliers())
+    db.save_note("pc-28026", "contacted", "звонили")
+    db.upsert_many([{"id": "pc-prod-110567", "name": "Мукомолофф (новый сбор)", "inn": "501209247365",
+                     "phones": ["+7 (495) 178-05-58"], "status": "active"}])
+    rows = {s["id"]: s for s in db.list_suppliers()}
+    assert len(rows) == n and rows["pc-28026"]["note"] == "звонили"

@@ -27,6 +27,17 @@ def build_queries(category: str, city: str = "") -> list[str]:
     ]
 
 
+def ddg_url(query: str) -> str:
+    from urllib.parse import quote_plus
+    return f"{DDG_URL}?q={quote_plus(query)}&kl=ru-ru"
+
+
+def ddg_blocked(html: str) -> bool:
+    """DuckDuckGo отвечает проверкой на бота частым запросам с серверов."""
+    low = (html or "").lower()
+    return "anomaly" in low or "challenge" in low
+
+
 def parse_ddg(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     results = []
