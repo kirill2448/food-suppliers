@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Поставщики продуктов питания — поиск и сравнение</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#fff; --ink:#1d2321; --muted:#68716d; --line:#e3e1da;
+  --accent:#2f6b4f; --accent-2:#e9f2ec; --warn:#a8461f; --warn-bg:#fbeee7; --gold:#b98a1b;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);
+}
+*{box-sizing:border-box}
+:root{color-scheme:light}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--accent)}
+button,select,input,textarea{font:inherit;color:inherit}
+header{background:var(--ink);color:#fff;padding:18px 24px}
+.hwrap{max-width:1240px;margin:0 auto;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.01em}
+header .sub{color:#b9c4bf;font-size:13px}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;background:#33403b;color:#d5e3dc;white-space:nowrap}
+.badge.live{background:#2f6b4f;color:#fff}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#c9c6bc}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#285d44}
+.btn.ghost{background:transparent;border-color:#4a5752;color:#fff}
+.btn.sm{padding:5px 10px;font-size:13px}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 120px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.filters{padding:16px;display:grid;grid-template-columns:2fr 1.2fr 1.2fr 1fr;gap:12px}
+.filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.filters input,.filters select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.toggles{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:#3c4441}
+.filters .toggles input{width:auto;margin:0}
+.cbar .btn:not(.primary){color:var(--ink)}
+.toggles label{display:flex;gap:6px;align-items:center;font-size:14px;color:#3c4441;margin:0;cursor:pointer}
+.live{margin-top:12px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.live .t{font-weight:600}
+.live .d{color:var(--muted);font-size:13px;flex:1;min-width:260px}
+.log{width:100%;font:12px/1.5 ui-monospace,Menlo,monospace;background:#f3f2ed;border-radius:8px;padding:8px 10px;max-height:150px;overflow:auto;display:none;white-space:pre-wrap}
+.summary{display:flex;gap:12px;align-items:center;margin:18px 2px 10px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+.summary b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(370px,1fr));gap:14px}
+.card{padding:16px;display:flex;flex-direction:column;gap:10px;position:relative}
+.card.dead{opacity:.72}
+.top{display:flex;gap:12px;align-items:flex-start}
+.score{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;cursor:pointer;border:none;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),#ebe9e3 0)}
+.score span{width:42px;height:42px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.name{font-weight:650;font-size:16px;line-height:1.25}
+.meta{color:var(--muted);font-size:13px;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;background:var(--accent-2);color:#245a40;padding:2px 8px;border-radius:99px}
+.chip.gray{background:#efeee9;color:#535b57}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13.5px}
+.facts div{min-width:0}
+.facts .k{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+.facts .v{overflow-wrap:anywhere}
+.na{color:#a3a9a5}
+.products{font-size:13.5px;color:#3c4441}
+.contacts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13.5px}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:7px 10px;font-size:13px}
+.work{display:flex;gap:8px;align-items:center;border-top:1px dashed var(--line);padding-top:10px;flex-wrap:wrap}
+.work select{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}
+.work textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;resize:vertical;min-height:36px}
+.cmp{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+.src{font-size:12px;color:var(--muted)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+/* compare bar & modal */
+.cbar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:12px 24px;display:none;z-index:5}
+.cbar .hwrap{gap:12px}
+.overlay{position:fixed;inset:0;background:rgba(20,25,23,.45);display:none;z-index:10;overflow:auto;padding:30px 16px}
+.modal{max-width:1100px;margin:0 auto;background:#fff;border-radius:14px;padding:20px 22px;position:relative}
+.modal h2{margin:0 0 12px;font-size:19px}
+.close{position:absolute;right:14px;top:12px;border:none;background:none;font-size:24px;cursor:pointer;color:var(--muted)}
+table.cmpt{width:100%;border-collapse:collapse;font-size:13.5px}
+.cmpt th,.cmpt td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.cmpt th{color:var(--muted);font-weight:500;width:170px;background:#faf9f6}
+.cmpt td.best{background:#eaf4ee;font-weight:600}
+.bd li{display:flex;justify-content:space-between;gap:20px;padding:4px 0;border-bottom:1px solid #f0efea}
+.bd ul{list-style:none;padding:0;margin:0}
+.bd .z{color:#a3a9a5}
+.howto{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;font-size:14px}
+.howto h3{font-size:15px;margin:4px 0}
+pre.mail{white-space:pre-wrap;background:#f6f5f1;border-radius:10px;padding:12px;font:13.5px/1.5 inherit}
+@media(max-width:820px){.filters{grid-template-columns:1fr 1fr}.filters>div:first-child{grid-column:1/-1}.grid{grid-template-columns:1fr}header{padding:14px}main{padding:14px 12px 120px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <div>
+      <h1>Поиск поставщиков продуктов питания</h1>
+      <div class="sub">Ингредиенты, готовая продукция, упаковка — с контактами, условиями и оценкой «с кем связаться первым»</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn ghost sm" onclick="exportCsv()">Экспорт CSV</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel filters" aria-label="Фильтры">
+    <div>
+      <label for="q">Что ищем</label>
+      <input id="q" type="search" placeholder="например: моцарелла, дой-пак, гречка, паприка">
+    </div>
+    <div>
+      <label for="cat">Категория</label>
+      <select id="cat"><option value="">Все категории</option></select>
+    </div>
+    <div>
+      <label for="region">Город / регион закупщика</label>
+      <select id="region"><option value="">Любой</option></select>
+    </div>
+    <div>
+      <label for="sort">Сортировка</label>
+      <select id="sort">
+        <option value="score">По оценке (рекомендуемые)</option>
+        <option value="price">По цене (есть цена — выше)</option>
+        <option value="moq">По мин. заказу (меньше — выше)</option>
+        <option value="name">По названию</option>
+      </select>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="fDeliver" checked> учитывать поставщиков с доставкой по РФ</label>
+      <label><input type="checkbox" id="fPrice"> есть цена</label>
+      <label><input type="checkbox" id="fMoq"> указан мин. заказ</label>
+      <label><input type="checkbox" id="fDocs"> есть документы / ГОСТ</label>
+      <label><input type="checkbox" id="fShip"> доставляет в другие регионы</label>
+      <label><input type="checkbox" id="fDead" checked> скрыть ликвидированные</label>
+      <label><input type="checkbox" id="fMine"> только в работе (есть статус/заметка)</label>
+    </div>
+  </section>
+
+  <section class="panel live" aria-label="Парсинг">
+    <div class="t">Найти новых поставщиков в открытых источниках</div>
+    <div class="d" id="liveDesc"></div>
+    <button class="btn primary" id="liveBtn" onclick="startLive()">Запустить сбор</button>
+    <div class="log" id="log"></div>
+    <div class="src" id="history" style="width:100%"></div>
+  </section>
+
+  <div class="summary" id="summary"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<div class="cbar" id="cbar"><div class="hwrap">
+  <span id="cbarText"></span><div class="spacer"></div>
+  <button class="btn sm" onclick="clearCompare()">Очистить</button>
+  <button class="btn primary sm" onclick="openCompare()">Сравнить</button>
+</div></div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" role="dialog" aria-modal="true"><button class="close" onclick="closeModal()" aria-label="Закрыть">×</button><div id="modalBody"></div></div>
+</div>
+
+<script>
+window.SEED = {"collected_at": "2026-12-02", "source_note": "Данные собраны из открытых карточек производителей на productcenter.ru (поля «Контактная информация», «Реквизиты компании», «мин. партия», «Цена от», описания условий). Поля, которых нет в источнике, оставлены пустыми.", "suppliers": [{"id": "pc-28026", "name": "Мукомолофф", "legal_name": "ИП Щербинина Вера Сергеевна", "inn": "501209247365", "status": "active", "registered": "2017-11-02", "categories": ["Мука и крупы", "Сахар и бакалея", "Масла и жиры"], "products": ["Мука пшеничная в/с (мешки 50 кг)", "Мука цельнозерновая, рисовая, гречневая, ржаная", "Крахмал", "Сахар-песок, тростниковый", "Масло подсолнечное рафинированное", "Молоко сухое 26%"], "city": "Москва", "region": "Москва и МО", "address": "Москва, 7-я Парковая ул., д. 24а", "phones": ["+7 (495) 178-05-58", "+7 (926) 533-21-77 (WhatsApp)"], "emails": ["mukomoloff@bk.ru"], "website": "https://mukomoloff.ru", "price_text": "Мука в/с от 19 ₽, цельнозерновая от 23 ₽, сахар от 49 ₽ (за кг, по карточке)", "price_from": 19, "price_unit": "₽/кг", "moq_text": "Мука в/с — от 500 кг; остальное уточнять у менеджера", "moq_kg": 500, "certificates_text": "", "has_documents": false, "delivery_text": "По РФ транспортными компаниями, есть калькулятор доставки. Фасовка 0,5/1 кг под СТМ.", "delivery_scope": "Россия", "extras": ["СТМ / фасовка под бренд заказчика", "Оплата картой и безнал"], "warnings": [], "source_url": "https://productcenter.ru/producers/28026/mukomoloff", "score": 80, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~9 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-24396", "name": "Сибирское поле", "legal_name": "ООО «Сибирское поле»", "inn": "5401998868", "status": "active", "registered": "2020-04-15", "categories": ["Мука и крупы"], "products": ["Пшеница продовольственная 3–4 класс", "Мука пшеничная в/с (2 кг, 50 кг)", "Гречиха (мешки 20 кг)"], "city": "Новосибирск", "region": "Новосибирская обл.", "address": "Новосибирск, пр-т Дзержинского, 1/1", "phones": ["+7 (983) 300-17-00 (WhatsApp)"], "emails": ["opt@sibeik.ru"], "website": "https://www.sibeik.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "Продукция по ГОСТ (в описаниях товаров)", "has_documents": true, "delivery_text": "Логистические центры в Омской, Новосибирской, Кемеровской обл. и Алтайском крае; погрузка авто и ж/д; экспорт (Китай, Монголия, Беларусь)", "delivery_scope": "Сибирь + экспорт", "extras": ["Ж/д отгрузка"], "warnings": ["В описании компании фигурирует другое юрлицо (ООО «СЭИК») — уточнить, с кем заключается договор"], "source_url": "https://productcenter.ru/producers/24396/sibirskoie-polie", "score": 70, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~6 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-100094", "name": "Элеваторный комплекс «Безменовский» (ТМ Passim)", "legal_name": "ООО «ЭК Безменовский»", "inn": "5406183114", "status": "active", "registered": "2002-12-22", "categories": ["Мука и крупы"], "products": ["Гречневая крупа «Алтайская» (0,5 кг, 1,5 кг)", "Рис круглозёрный «Кубанский»", "Крупы ТМ Passim"], "city": "Черепаново", "region": "Новосибирская обл.", "address": "Новосибирская обл., Черепановский р-н, ст. Безменово, ул. Рабочая, 9", "phones": ["+7 (383) 383-29-82"], "emails": ["a.dmitriev@passim.ru"], "website": "https://1krupa.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Доставка транспортом завода — от 20 т; самовывоз — любой объём", "moq_kg": 20000, "certificates_text": "ГОСТ 55290-2012, высший сорт", "has_documents": true, "delivery_text": "Своим транспортом по РФ от 20 т, авто и ж/д (свои подъездные пути), самовывоз, экспорт", "delivery_scope": "Россия", "extras": ["Ж/д отгрузка", "Самовывоз любого объёма"], "warnings": [], "source_url": "https://productcenter.ru/products/100094/krupa-griechnievaia-altaiskaia", "score": 85, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~23 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-95388", "name": "ВИТАННУР (мука тандырная)", "legal_name": "ООО «Доверие»", "inn": "5410067456", "status": "liquidated", "registered": "2017-04-25", "categories": ["Мука и крупы"], "products": ["Мука тандырная ВИТАННУР Халяль", "Мука РУМЯНУШКА в/с"], "city": "Москва", "region": "Москва и МО", "address": "Москва, Осташковское ш., 14", "phones": ["+7 (926) 501-05-55 (WhatsApp)"], "emails": ["rusopt100@mail.ru"], "website": "https://vitannur.com", "price_text": "Договорная, зависит от объёма", "price_from": null, "price_unit": "", "moq_text": "От 20 т (отгрузка от фуры)", "moq_kg": 20000, "certificates_text": "Декларация соответствия (PDF, 2021), сертификат «Веган»", "has_documents": true, "delivery_text": "В любой город РФ, скидки на объём", "delivery_scope": "Россия", "extras": ["Халяль"], "warnings": ["По данным ФНС деятельность прекращена 06.02.2026 — не связываться без проверки нового юрлица", "Основной ОКВЭД не соответствует профилю (оптовая торговля рыбой)"], "source_url": "https://productcenter.ru/products/95388/muka-vitannur-vitannur", "score": 0, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~9 лет", "points": 10, "max": 15}, {"key": "status", "label": "Компания ликвидирована — не рекомендуется", "points": -80, "max": 0}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-112713", "name": "Уманские масла", "legal_name": "ООО «Уманские масла»", "inn": "2311197441", "status": "active", "registered": "2015-08-24", "categories": ["Масла и жиры"], "products": ["Масло подсолнечное нерафинированное 1 сорт", "Фасовка 0,9 / 1 / 1,8 / 5 л", "Налив в автоцистерны и флекситанки"], "city": "Краснодар", "region": "Краснодарский край", "address": "Краснодар, ул. Солнечная, 4/5", "phones": ["+7 (918) 663-17-91 (WhatsApp)"], "emails": ["k.antipov@umanoil.ru"], "website": "https://www.umanoil.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Оптом (объём не указан)", "moq_kg": null, "certificates_text": "ГОСТ 1129-2013", "has_documents": true, "delivery_text": "По всей России, возможен экспорт", "delivery_scope": "Россия + экспорт", "extras": ["СТМ / Private Label"], "warnings": [], "source_url": "https://productcenter.ru/products/112713/maslo-podsolniechnoie-nierafinirovannoie", "score": 75, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~11 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-25687", "name": "Маэстролли", "legal_name": "ООО «Маэстролли»", "inn": "2373018607", "status": "active", "registered": "2020-08-25", "categories": ["Масла и жиры"], "products": ["Масло подсолнечное нерафинированное (налив, 1 л, 5 л)", "ТМ «Maestro» рафинированное, премиум", "ТМ «Золотой запас» рафинированное, в/с"], "city": "Краснодар", "region": "Краснодарский край", "address": "Краснодарский край, ст-ца Новотитаровская, пер. Заречный, 23", "phones": ["+7 (861) 250-67-75", "+7 (991) 360-13-43 (WhatsApp)"], "emails": ["office@maestrolli.ru"], "website": "https://www.maestrolli.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "Сертификат соответствия (PDF, 2020)", "has_documents": true, "delivery_text": "Собственный автотранспорт, ж/д, контейнеры 20/40 FT, флекситанки; экспорт", "delivery_scope": "Россия + экспорт", "extras": ["Только безнал с НДС, по договору"], "warnings": [], "source_url": "https://productcenter.ru/producers/25687/ooo-maestrolli", "score": 70, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~6 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-73632", "name": "Южный полюс", "legal_name": "ООО «Южный полюс»", "inn": "2313016108", "status": "active", "registered": "2002-09-24", "categories": ["Масла и жиры"], "products": ["Масло подсолнечное в ПЭТ 5 л (по 3 шт. в коробе)"], "city": "Кропоткин", "region": "Краснодарский край", "address": "Краснодарский край, г. Кропоткин, ул. Шоссейная, 26", "phones": ["+7 (900) 289-63-69 (WhatsApp)"], "emails": ["info@so-pole.ru"], "website": "https://so-pole.ru", "price_text": "От 308 ₽ за бутылку 5 л (≈62 ₽/л)", "price_from": 62, "price_unit": "₽/л", "moq_text": "«20 000» (единица не указана — уточнить)", "moq_kg": null, "certificates_text": "ГОСТ 1129-2013", "has_documents": true, "delivery_text": "Отгрузка со склада завода; условия FCA, EXW, CIF, CFR, CPT", "delivery_scope": "Самовывоз / по Инкотермс", "extras": [], "warnings": ["Минимальная партия указана без единицы измерения"], "source_url": "https://productcenter.ru/products/73632/podsolniechnoie-maslo-iuzhnyi-polius", "score": 90, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~24 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-22830", "name": "Вамин Татарстан", "legal_name": "ООО «Вамин Татарстан»", "inn": "1656306440", "status": "active", "registered": "2014-12-05", "categories": ["Молочная продукция и сыры"], "products": ["Сыры «Тильзитер», «Эдам», «Российский»", "Сливочное масло, сметана, творог", "Кисломолочная продукция"], "city": "Казань", "region": "Татарстан", "address": "Казань, ул. Николая Ершова, 28А, офис 507", "phones": ["+7 (967) 368-24-60 (WhatsApp)"], "emails": ["manager3@vamintatarstan.ru"], "website": "https://vamintatarstan.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "ХАССП (внутренний контроль), продукция по ГОСТ", "has_documents": true, "delivery_text": "Доставка в любую точку РФ", "delivery_scope": "Россия", "extras": ["Медали конкурса «Золотая осень»"], "warnings": [], "source_url": "https://productcenter.ru/producers/22830/vamin-tatarstan", "score": 75, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~11 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-81699", "name": "Алабуга Соте (ТМ «Вкусняево»)", "legal_name": "АО «Алабуга Соте»", "inn": "1646013662", "status": "active", "registered": "2002-09-26", "categories": ["Молочная продукция и сыры"], "products": ["Молоко пастеризованное 2,5% и 3,2% (пакет 900 г, ПЭТ 930 г)"], "city": "Елабуга", "region": "Татарстан", "address": "Елабуга, ул. Казанская, 104", "phones": ["+7 (958) 623-65-65 (WhatsApp)"], "emails": ["shaidullinah@elmoloko.ru"], "website": "https://elmoloko.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Оптом (объём не указан)", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Сроки, доставка и цены — при подписании договора поставки", "delivery_scope": "По договору", "extras": ["Крупное предприятие (~400 сотрудников)"], "warnings": ["Номер городского телефона в карточке выглядит некорректно — использовать WhatsApp/email"], "source_url": "https://productcenter.ru/products/81699/moloko", "score": 60, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~24 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-33251", "name": "Моцарулли (сыры для HoReCa)", "legal_name": "ИП Балагезян Кристина Робертовна", "inn": "772771270292", "status": "active", "registered": "2004-12-28", "categories": ["Молочная продукция и сыры"], "products": ["Моцарелла для пиццы, мини, шарики", "Сулугуни, брынза, чечил", "Имеретинский, адыгейский, осетинский сыр"], "city": "Озёры", "region": "Москва и МО", "address": "Московская обл., г. Озёры, ул. Весенняя, 1Б", "phones": ["+7 (499) 390-69-91", "+7 (926) 918-67-76 (WhatsApp)"], "emails": ["mozarulli@bk.ru"], "website": "https://mozarulli.ru", "price_text": "Договорная, прайс индивидуально", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Отлаженная логистика по регионам РФ; сети, общепит, пиццерии", "delivery_scope": "Россия", "extras": ["Профиль HoReCa", "Без сухого молока и пальмового масла (заявлено)", "Любой вид оплаты"], "warnings": [], "source_url": "https://productcenter.ru/producers/33251/motsarulli", "score": 60, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~21 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-32921", "name": "Уральский Деликатес", "legal_name": "", "inn": "", "status": "unknown", "registered": "", "categories": ["Мясо и птица"], "products": ["Свинина замороженная (блоки, полутуши)", "Свинина охлаждённая", "Курица: тушка, бедро, филе, голень, крыло"], "city": "Екатеринбург", "region": "Свердловская обл.", "address": "Екатеринбург, ул. Комсомольская, 71а, оф. 32", "phones": ["+7 (343) 378-87-01"], "emails": ["ural-delik@mail.ru"], "website": "https://www.ur-del.ru", "price_text": "Договорная, прайс по запросу", "price_from": null, "price_unit": "", "moq_text": "Оптом (объём не указан)", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Есть калькулятор доставки, условия не раскрыты", "delivery_scope": "Не указано", "extras": [], "warnings": ["В карточке нет ИНН — проверить юрлицо перед договором"], "source_url": "https://productcenter.ru/products/32921/okhlazhdiennoie-i-zamorozhiennoie-miaso", "score": 40, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 0, "max": 5}, {"key": "age", "label": "Возраст компании неизвестен", "points": 0, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-21683", "name": "Империя (мясо, птица)", "legal_name": "ООО «Империя»", "inn": "6678057196", "status": "liquidated", "registered": "2015-03-17", "categories": ["Мясо и птица"], "products": ["Говядина 1 кат. полутуши/четвертины", "Баранина в тушах 18–24 кг", "Тушка бройлера 1 сорт", "Субпродукты"], "city": "Екатеринбург", "region": "Свердловская обл.", "address": "Екатеринбург, ул. Космонавтов, 18/1", "phones": ["+7 (343) 305-00-57"], "emails": ["info@imperia-ooo.ru"], "website": "https://imperia-ooo.ru", "price_text": "Бройлер от 112 ₽, говядина от 212 ₽, баранина от 300 ₽ (за кг)", "price_from": 112, "price_unit": "₽/кг", "moq_text": "От 1 т", "moq_kg": 1000, "certificates_text": "ГОСТ 31962-2013 (бройлер)", "has_documents": true, "delivery_text": "Охл./зам. в регионы РФ и на экспорт, партии 1–19 т", "delivery_scope": "Россия + экспорт", "extras": [], "warnings": ["По данным ФНС деятельность прекращена 19.11.2021 — карточка в каталоге устарела"], "source_url": "https://productcenter.ru/producers/21683/ooo-impieriia", "score": 0, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~11 лет", "points": 15, "max": 15}, {"key": "status", "label": "Компания ликвидирована — не рекомендуется", "points": -100, "max": 0}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-12437", "name": "Группа компаний «РОК-1»", "legal_name": "", "inn": "", "status": "unknown", "registered": "", "categories": ["Рыба и морепродукты"], "products": ["Рулеты рыбные горячего копчения", "Филе сельди с добавками", "Рыбные нарезки в упаковке"], "city": "Санкт-Петербург", "region": "Санкт-Петербург и ЛО", "address": "Санкт-Петербург, Угольная гавань, Элеваторная площадка, 16, к. 7", "phones": ["+7 (812) 318-08-08"], "emails": ["mail@rok1.spb.ru"], "website": "https://www.rok1group.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Калькулятор доставки из СПб; регионы и экспорт (без деталей)", "delivery_scope": "Не указано", "extras": [], "warnings": ["В отзывах на площадке есть жалобы на качество", "В карточке нет ИНН"], "source_url": "https://productcenter.ru/producers/12437/gruppa-kompanii-rok-1", "score": 40, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 0, "max": 5}, {"key": "age", "label": "Возраст компании неизвестен", "points": 0, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-25766", "name": "Экофермер", "legal_name": "ООО «Экофермер»", "inn": "2310151349", "status": "active", "registered": "2010-12-13", "categories": ["Овощи, фрукты, сухофрукты"], "products": ["Сушёные и вяленые фрукты и овощи", "Яблочные чипсы", "Фруктовые батончики Pastilata", "Томат сушёный с травами"], "city": "Краснодар", "region": "Краснодарский край", "address": "Краснодар, ул. Онежская, 64", "phones": ["+7 (861) 204-08-48", "+7 (928) 271-15-33 (WhatsApp)"], "emails": ["sales@eco-farmer.ru"], "website": "https://www.eco-farmer.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Любой транспортной компанией на выбор клиента", "delivery_scope": "Россия", "extras": [], "warnings": [], "source_url": "https://productcenter.ru/producers/25766/ooo-ekofiermier", "score": 60, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~15 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-98838", "name": "ИВА (специи)", "legal_name": "ООО «ИВА»", "inn": "6027061107", "status": "active", "registered": "2002-12-30", "categories": ["Специи и приправы"], "products": ["Кориандр молотый", "Перец душистый горошек (Мексика)", "Специи и лекарственное сырьё — широкий ассортимент"], "city": "Пушкино", "region": "Москва и МО", "address": "Московская обл., г. Пушкино, ул. 50 лет Комсомола, 34", "phones": ["+7 (495) 843-41-18", "+7 (999) 278-21-36 (WhatsApp)"], "emails": ["shop@iva.su"], "website": "https://iva.su", "price_text": "Договорная (оптовый интернет-магазин на сайте)", "price_from": null, "price_unit": "", "moq_text": "От 25 кг (одно тарное место)", "moq_kg": 25, "certificates_text": "", "has_documents": false, "delivery_text": "Склады в Москве (Коледино) и Краснодаре; по РФ транспортными компаниями", "delivery_scope": "Россия", "extras": ["Telegram: t.me/ivaforum", "На рынке ~25 лет"], "warnings": [], "source_url": "https://productcenter.ru/products/98838/koriandr-molotyi", "score": 70, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~23 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-123037", "name": "SENDY (СЭНДИ)", "legal_name": "ООО «СЭНДИ»", "inn": "7720644026", "status": "active", "registered": "2020-07-13", "categories": ["Специи и приправы"], "products": ["Специи и сушёные травы", "Сухие маринады и приправы", "Сухие бульоны, глютен, улучшители", "Декоративные обсыпки"], "city": "Балашиха", "region": "Москва и МО", "address": "Московская обл., г. Балашиха, мкр. Кучино, ул. Речная, 47", "phones": ["+7 (499) 390-84-37", "+7 (926) 594-33-84 (WhatsApp)"], "emails": ["info@sendyfood.ru"], "website": "https://sendyfood.ru", "price_text": "Специи — договорная; глютен пшеничный от 173 ₽", "price_from": null, "price_unit": "", "moq_text": "1 мешок 25 кг", "moq_kg": 25, "certificates_text": "", "has_documents": false, "delivery_text": "По РФ любым транспортом или самовывоз из Балашихи", "delivery_scope": "Россия", "extras": ["Бесплатные образцы", "Отсрочка платежа постоянным клиентам", "Рецептуры под ТЗ"], "warnings": [], "source_url": "https://productcenter.ru/products/123037/spietsii", "score": 65, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~6 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-81366", "name": "SpiceExpert (Спайс Эксперт)", "legal_name": "ООО «Спайс Эксперт» ПК", "inn": "5012091403", "status": "active", "registered": "2016-03-17", "categories": ["Специи и приправы"], "products": ["Специи, миксы приправ, пряности, маринады", "Фасовка 2 г – 25 кг (ПЭТ-банки, пакеты, мешки)"], "city": "Балашиха", "region": "Москва и МО", "address": "Московская обл., г. Балашиха, мкр. Кучино, ул. Гидрогородок, 15", "phones": ["+7 (917) 555-32-78"], "emails": ["ratnikova@spicexpert.ru"], "website": "https://www.spicexpert.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Заказ от 15 000 ₽", "moq_kg": null, "moq_rub": 15000, "certificates_text": "Тара соответствует требованиям ЕАС", "has_documents": true, "delivery_text": "Бесплатно по Москве и МО от 15 000 ₽, собственный автопарк", "delivery_scope": "Москва и МО", "extras": ["Собственное производство", "Профиль HoReCa и полуфабрикаты"], "warnings": [], "source_url": "https://productcenter.ru/products/81366/spietsii", "score": 85, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~10 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-101764", "name": "Компания «Тэра» (специи)", "legal_name": "ООО «Компания «Тэра»", "inn": "7719785745", "status": "active", "registered": "2011-08-10", "categories": ["Специи и приправы"], "products": ["Гвоздика, горчица, имбирь, кардамон, кориандр, корица", "Кумин, мускатный орех, перец, тмин, шамбала", "Молотые, кусочками, семенами"], "city": "Москва", "region": "Москва и МО", "address": "Москва, ул. Первомайская, 19", "phones": [], "emails": ["kompania-tera@yandex.ru"], "website": "https://www.tera-m.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Оптом (объём не указан)", "moq_kg": null, "certificates_text": "Полный пакет документов и сертификатов (заявлено)", "has_documents": true, "delivery_text": "По всей России", "delivery_scope": "Россия", "extras": ["ОКВЭД 10.84 — производство пряностей"], "warnings": ["Телефон в каталоге скрыт — связываться через email/сайт"], "source_url": "https://productcenter.ru/products/101764/spietsii", "score": 60, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 0, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~15 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-92010", "name": "Майоран (ТМ «Секретный ингредиент»)", "legal_name": "ООО «Майоран»", "inn": "2311323230", "status": "active", "registered": "2021-08-24", "categories": ["Специи и приправы"], "products": ["Специи и приправы 10 г и 20 г", "Перец чёрный (Бразилия), красный (Индия)", "Паприка сладкая и копчёная (Испания)"], "city": "Краснодар", "region": "Краснодарский край", "address": "Краснодар, ул. Пластунская, 28, офис 507", "phones": ["+7 (800) 250-86-85", "+7 (918) 438-76-50 (WhatsApp)"], "emails": ["sales_maioran@mail.ru"], "website": "https://www.majoran.ru", "price_text": "Договорная; скидка на первую отгрузку обсуждается", "price_from": null, "price_unit": "", "moq_text": "Оптом, по регионам индивидуально", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Доставка и самовывоз; экспорт с таможенным оформлением", "delivery_scope": "Россия + экспорт", "extras": [], "warnings": [], "source_url": "https://productcenter.ru/products/92010/spietsii-i-pripravy", "score": 65, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~5 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-60600", "name": "Специи Сибири (ТМ «Палитра вкусов»)", "legal_name": "ООО «Специи Сибири»", "inn": "5501234344", "status": "active", "registered": "2011-07-04", "categories": ["Специи и приправы"], "products": ["Приправа для шашлыка 15 г", "Специи и пряности в пакетиках", "Фасовка 0,25–3 л"], "city": "Омск", "region": "Омская обл.", "address": "Омск, ул. 4-я Самарская, 43", "phones": ["+7 (381) 238-68-37", "+7 (903) 927-68-37 (WhatsApp)"], "emails": ["manager@palitra-vkusov.com"], "website": "https://palitra-vkusov.com", "price_text": "От 10 ₽ за пакетик 15 г", "price_from": 10, "price_unit": "₽/шт", "moq_text": "От 45 шт (короб); доставка до ТК — от 25 тыс. ₽", "moq_kg": null, "moq_rub": 25000, "certificates_text": "", "has_documents": false, "delivery_text": "От 25 тыс. ₽ — до терминала ТК в любом городе РФ; экспорт от 100 тыс. ₽ с таможенным оформлением", "delivery_scope": "Россия + экспорт", "extras": [], "warnings": [], "source_url": "https://productcenter.ru/products/60600/pripravy-dlia-kulinarnykh-bliud", "score": 85, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~15 лет", "points": 15, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-39428", "name": "Печать (гибкая упаковка)", "legal_name": "ООО «Печать»", "inn": "7813683797", "status": "active", "registered": "2024-11-01", "categories": ["Упаковка и одноразовая посуда"], "products": ["Рулонная плёнка с печатью для фасовочных автоматов", "Дой-пак, пауч, викет-пакеты с логотипом", "Пакеты с боковым швом"], "city": "Санкт-Петербург", "region": "Санкт-Петербург и ЛО", "address": "Ленинградская обл., Тосненский р-н, гп Фёдоровское, ул. Восточная, 12А, корп. 5", "phones": ["+7 (800) 200-92-95"], "emails": ["info@printllc.ru"], "website": "https://printllc.ru", "price_text": "Пакет с боковым швом от 0,99 ₽, дой-пак от 6,06 ₽, плёнка от 326 ₽/кг", "price_from": 0.99, "price_unit": "₽/шт", "moq_text": "Пакеты от 10 000 шт; плёнка от 250 кг; срок 10–30 дней", "moq_kg": 250, "certificates_text": "", "has_documents": false, "delivery_text": "Самовывоз или ТК в любой город; в Москву 1–2 дня", "delivery_scope": "Россия + экспорт", "extras": ["Полный цикл, печать логотипа"], "warnings": ["Юрлицо зарегистрировано в ноябре 2024 — молодая компания"], "source_url": "https://productcenter.ru/producers/39428/ooo-piechat", "score": 75, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~2 лет", "points": 5, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-32820", "name": "Упаковка оптом", "legal_name": "ООО «Упаковка оптом»", "inn": "7810750011", "status": "active", "registered": "2019-02-18", "categories": ["Упаковка и одноразовая посуда"], "products": ["Картонные коробки и гофрокороба", "Бумажные и крафт-пакеты", "Стаканы, крышки, капхолдеры, упаковка для фастфуда", "Стаканы с логотипом 250/350 мл"], "city": "Санкт-Петербург", "region": "Санкт-Петербург и ЛО", "address": "Санкт-Петербург, наб. Обводного канала, 74", "phones": ["+7 (964) 342-35-29 (WhatsApp)"], "emails": ["zakaz@upakovkaoptom.ru"], "website": "https://upakovkaoptom.ru", "price_text": "Прайс по запросу на email", "price_from": null, "price_unit": "", "moq_text": "Стаканы с логотипом — от 1000 шт", "moq_kg": null, "certificates_text": "", "has_documents": false, "delivery_text": "Бесплатно по СПб от 5000 ₽; в регионы — ТК", "delivery_scope": "Россия", "extras": ["Брендирование"], "warnings": [], "source_url": "https://productcenter.ru/producers/32820/upakovka-optom", "score": 65, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 10, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 0, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~7 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-34479", "name": "Greenea (упаковка)", "legal_name": "ИП Мунтян Евгений Вячеславович", "inn": "780430930872", "status": "active", "registered": "2021-02-08", "categories": ["Упаковка и одноразовая посуда"], "products": ["ПЭТ-флаконы, банки, бутылки, дозаторы", "Пластиковая упаковка", "Эко-линейка: биоразлагаемая посуда"], "city": "Санкт-Петербург", "region": "Санкт-Петербург и ЛО", "address": "Санкт-Петербург, Кондратьевский пр., 15к2 (самовывоз: пр. Непокорённых, 63к2)", "phones": ["+7 (812) 467-88-66 (WhatsApp)"], "emails": ["sale@greenea.ru"], "website": "https://greenea.ru", "price_text": "Флаконы и банки от 7 ₽/шт", "price_from": 7, "price_unit": "₽/шт", "moq_text": "Не указана, обсуждается", "moq_kg": null, "certificates_text": "Продукция сертифицирована (заявлено)", "has_documents": true, "delivery_text": "СПб в КАД: бесплатно от 10 000 ₽, иначе 450–900 ₽; ЛО индивидуально; РФ и СНГ", "delivery_scope": "Россия + СНГ", "extras": ["Самовывоз со склада"], "warnings": [], "source_url": "https://productcenter.ru/producers/34479/greenea", "score": 85, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 15, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "На рынке ~5 лет", "points": 10, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}, {"id": "pc-24862", "name": "Арт-Ленд (бумажная посуда)", "legal_name": "ООО «Арт-Ленд»", "inn": "7802436632", "status": "active", "registered": "", "categories": ["Упаковка и одноразовая посуда"], "products": ["Бумажные стаканы 2-слойные", "Лотки бумажные для еды", "Креманки и тарелки"], "city": "Черноголовка", "region": "Москва и МО", "address": "Московская обл., г. Черноголовка, ул. Коммунальная, стр. 14/3, пом. 400", "phones": ["+7 (499) 641-10-69"], "emails": ["artlendcup@yandex.ru"], "website": "https://www.artlend-cup.ru", "price_text": "Договорная", "price_from": null, "price_unit": "", "moq_text": "Не указана", "moq_kg": null, "certificates_text": "Наличие сертификатов (заявлено)", "has_documents": true, "delivery_text": "В любой регион России", "delivery_scope": "Россия", "extras": [], "warnings": [], "source_url": "https://productcenter.ru/producers/24862/art-lend", "score": 60, "score_breakdown": [{"key": "phone", "label": "Есть телефон", "points": 15, "max": 15}, {"key": "email", "label": "Есть email", "points": 10, "max": 10}, {"key": "website", "label": "Есть сайт", "points": 5, "max": 5}, {"key": "price", "label": "Указана цена", "points": 0, "max": 15}, {"key": "moq", "label": "Указан мин. заказ", "points": 0, "max": 10}, {"key": "delivery", "label": "Описаны условия доставки", "points": 10, "max": 10}, {"key": "documents", "label": "Упомянуты сертификаты / ГОСТ / декларации", "points": 15, "max": 15}, {"key": "inn", "label": "Указан ИНН", "points": 5, "max": 5}, {"key": "age", "label": "Возраст компании неизвестен", "points": 0, "max": 15}], "found_by": [], "collected_at": "2026-12-02"}], "categories": ["Мука и крупы", "Сахар и бакалея", "Масла и жиры", "Молочная продукция и сыры", "Мясо и птица", "Рыба и морепродукты", "Овощи, фрукты, сухофрукты", "Специи и приправы", "Соусы и консервы", "Кондитерские изделия и выпечка", "Напитки", "Упаковка и одноразовая посуда", "Прочее"]};
+const STAGES = {new:"Новый", contacted:"Связались", waiting:"Ждём КП", selected:"Выбран", rejected:"Отказ"};
+const REGION_OF = {"Москва":"Москва и МО","Санкт-Петербург":"Санкт-Петербург и ЛО","Краснодар":"Краснодарский край",
+  "Екатеринбург":"Свердловская обл.","Новосибирск":"Новосибирская обл.","Казань":"Татарстан","Омск":"Омская обл."};
+const state = {api:false, data:[], compare:new Set(), notes:{}};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(){ try{ return JSON.parse(localStorage.getItem("supplier-notes")||"{}"); }catch(e){ return {}; } },
+  set(v){ try{ localStorage.setItem("supplier-notes", JSON.stringify(v)); }catch(e){} }
+};
+
+async function load(){
+  try{
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2000);
+    const r = await fetch("api/health", {cache:"no-store", signal: ctl.signal});
+    if(r.ok && (await r.json()).mode === "api") state.api = true;
+  }catch(e){}
+  let payload = {suppliers: []};
+  if(state.api){
+    payload = await (await fetch("api/suppliers")).json();
+  }else if(window.SEED){
+    payload = window.SEED;
+  }else{
+    try{ payload = await (await fetch("data/suppliers.json")).json(); }catch(e){}
+  }
+  state.data = payload.suppliers || [];
+  state.categories = payload.categories || [];
+  const local = store.get();
+  state.data.forEach(s => {
+    if(!state.api){ s.stage = local[s.id]?.stage || "new"; s.note = local[s.id]?.note || ""; }
+    if(s.score === undefined) s.score = 0;
+  });
+  $("liveDesc").innerHTML = state.api
+    ? "Сервис найдёт карточки производителей в каталоге ProductCenter и сайты оптовиков через поисковик, зайдёт на сайты за контактами, ценами, мин. партией и документами. Берёт категорию и город из фильтров выше."
+    : "Это демо-версия без сервера: показаны " + state.data.length + " поставщиков, которых парсер уже собрал из открытых источников. Сбор новых работает в полной версии (FastAPI backend) — запуск одной командой, см. README в репозитории.";
+  if(!state.api) $("liveBtn").style.display = "none";
+  fillSelects(); render(); loadJobs();
+}
+
+function fillSelects(){
+  const keep = [$("cat").value, $("region").value];
+  // Только справочные категории (в порядке справочника) и только непустые — запросы сюда не попадают
+  const count = c => state.data.filter(s => (s.categories||[]).includes(c)).length;
+  const cats = (state.categories.length ? state.categories : [...new Set(state.data.flatMap(s => s.categories||[]))]).filter(count);
+  $("cat").innerHTML = '<option value="">Все категории</option>' + cats.map(c=>`<option value="${esc(c)}">${esc(c)} (${count(c)})</option>`).join("");
+  const regs = [...new Set(state.data.map(s => s.region).filter(Boolean))].sort();
+  $("region").innerHTML = '<option value="">Любой</option>' + regs.map(r=>`<option>${esc(r)}</option>`).join("");
+  $("cat").value = keep[0]; $("region").value = keep[1];
+}
+
+function matches(s){
+  if(!matchesQuery(s)) return false;
+  if($("cat").value && !(s.categories||[]).includes($("cat").value)) return false;
+  const reg = $("region").value;
+  if(reg && s.region !== reg){
+    const nationwide = /росси/i.test(s.delivery_scope||"");
+    if(!($("fDeliver").checked && nationwide)) return false;
+  }
+  if($("fPrice").checked && s.price_from == null) return false;
+  if($("fMoq").checked && !hasMoq(s)) return false;
+  if($("fDocs").checked && !s.has_documents) return false;
+  if($("fShip").checked && !/росси|снг|экспорт/i.test(s.delivery_scope||"")) return false;
+  if($("fDead").checked && s.status === "liquidated") return false;
+  if($("fMine").checked && s.stage === "new" && !s.note) return false;
+  if(state.onlyIds && !state.onlyIds.has(s.id)) return false;
+  return true;
+}
+// Поиск: отрезаем окончание («курица» → «куриц») и раскрываем синонимы закупщика
+const SYN = {"молок":["молок","молоч","кефир","сливк","сметан","творог"], "куриц":["куриц","кур ","птиц","бройлер"],
+  "мяс":["мяс","говяд","свин","баран","птиц"], "овощ":["овощ","фрукт","сухофрукт"], "рыб":["рыб","сельд","морепродукт"],
+  "сыр":["сыр","моцарел","сулугун","брынз"], "упаковк":["упаковк","пакет","плёнк","пленк","коробк","стакан","дой-пак","посуд"],
+  "круп":["круп","греч","рис ","пшен"], "специ":["специ","приправ","пряност","перец","паприк"]};
+const stem = w => w.length >= 5 ? w.replace(/[аяоеёиыуюйь]{1,2}$/, "") : w;
+const norm = t => " " + String(t).toLowerCase().replace(/ё/g,"е") + " ";
+function relevance(s){
+  const q = $("q").value.trim().toLowerCase().replace(/ё/g,"е");
+  if(!q) return 1;
+  const head = norm([s.name, ...(s.categories||[])].join(" "));
+  const body = norm([s.legal_name, ...(s.products||[]), s.city].join(" "));
+  let rel = 2;
+  for(const w of q.split(/\s+/)){
+    const st = stem(w), alts = SYN[st] || SYN[st.slice(0,3)] || [st];
+    if(alts.some(a => head.includes(a))) continue;
+    if(alts.some(a => body.includes(a))){ rel = 1; continue; }
+    return 0;
+  }
+  return rel;
+}
+const matchesQuery = s => relevance(s) > 0;
+const hasMoq = s => !!s.moq_text && !/не указ/i.test(s.moq_text);
+const localBonus = s => $("region").value && s.region === $("region").value ? 1 : 0;
+
+function sorted(list){
+  const by = $("sort").value;
+  return list.sort((a,b) => {
+    if(by === "name") return a.name.localeCompare(b.name, "ru");
+    if(by === "price") return (a.price_from==null) - (b.price_from==null) || (a.score<b.score?1:-1);
+    if(by === "moq"){
+      const m = s => s.moq_kg ?? (hasMoq(s) ? 1e7 : 1e9);
+      return m(a) - m(b);
+    }
+    return relevance(b) - relevance(a) || localBonus(b) - localBonus(a) || b.score - a.score;
+  });
+}
+
+function scoreColor(p){ return p >= 75 ? "#2f6b4f" : p >= 55 ? "#b98a1b" : p > 0 ? "#a8461f" : "#9aa09c"; }
+
+function fact(k, v){ return `<div><div class="k">${k}</div><div class="v">${v ? esc(v) : '<span class="na">не указано</span>'}</div></div>`; }
+
+function card(s){
+  const dead = s.status === "liquidated";
+  const local = $("region").value && s.region === $("region").value;
+  const phones = (s.phones||[]).map(p => `<a href="tel:${esc(p.replace(/[^\d+]/g,"").slice(0,12))}">${esc(p)}</a>`).join(" · ");
+  const emails = (s.emails||[]).map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(" · ");
+  const site = s.website ? `<a href="${esc(s.website)}" target="_blank" rel="noopener">${esc(s.website.replace(/^https?:\/\/(www\.)?/,""))}</a>` : "";
+  return `<article class="panel card ${dead?"dead":""}">
+    <div class="top">
+      <button class="score" style="--p:${s.score};--c:${scoreColor(s.score)}" onclick="openScore('${esc(s.id)}')" title="Из чего сложилась оценка"><span>${s.score}</span></button>
+      <div style="min-width:0;flex:1">
+        <div class="name">${esc(s.name)}</div>
+        <div class="meta">${s.city || s.region ? esc(s.city) + (s.region && !s.region.startsWith(s.city) ? (s.city ? ", " : "") + esc(s.region) : "") : '<span class="na">город не указан в источнике</span>'}${s.legal_name ? " · "+esc(s.legal_name) : ""}${s.inn ? " · ИНН "+esc(s.inn) : ""}</div>
+      </div>
+    </div>
+    <div class="chips">${(s.categories||[]).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}
+      ${local?'<span class="chip gray">в вашем регионе</span>':""}${(s.extras||[]).slice(0,2).map(e=>`<span class="chip gray">${esc(e)}</span>`).join("")}</div>
+    <div class="products">${esc((s.products||[]).join(" · "))}</div>
+    <div class="facts">
+      ${fact("Цена", s.price_text)}${fact("Мин. заказ", s.moq_text)}
+      ${fact("Доставка", s.delivery_text)}${fact("Документы", s.certificates_text)}
+    </div>
+    <div class="contacts">${phones}${phones&&emails?"<span>·</span>":""}${emails}${site?"<span>·</span>"+site:""}${!phones&&!emails?'<span class="na">контакты не найдены</span>':""}</div>
+    ${(s.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join("")}
+    <div class="work">
+      <select onchange="setStage('${esc(s.id)}', this.value)" aria-label="Статус работы">${Object.entries(STAGES).map(([k,v])=>`<option value="${k}" ${s.stage===k?"selected":""}>${v}</option>`).join("")}</select>
+      <label class="cmp"><input type="checkbox" ${state.compare.has(s.id)?"checked":""} onchange="toggleCompare('${esc(s.id)}', this.checked)"> сравнить</label>
+      <div class="spacer"></div>
+      ${!dead ? `<button class="btn sm" onclick="openRequest('${esc(s.id)}')">Запросить КП</button>`:""}
+      <textarea placeholder="Заметка: договорённости, цены из КП, впечатления…" onchange="setNote('${esc(s.id)}', this.value)">${esc(s.note)}</textarea>
+      <div class="src">${(s.found_by||[]).length ? `Найден по запросу: ${esc(s.found_by.join(", "))} · ` : ""}${s.collected_at ? `Данные от ${esc(fmtDate(s.collected_at))}${stale(s) ? ' <b style="color:var(--warn)">— устарели, перепроверьте</b>' : ""} · ` : ""}Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
+    </div>
+  </article>`;
+}
+
+function render(){
+  const list = sorted(state.data.filter(matches));
+  const dead = state.data.filter(s => s.status === "liquidated").length;
+  const withPrice = list.filter(s => s.price_from != null).length;
+  const jobNote = state.onlyIds ? `Результаты сбора «${esc(state.onlyLabel)}» · <a href="#" onclick="showJob(null);return false">показать всех</a> · ` : "";
+  $("summary").innerHTML = jobNote + `Найдено <b>${list.length}</b> из ${state.data.length} · с ценой: ${withPrice} · с документами: ${list.filter(s=>s.has_documents).length}` +
+    (dead && $("fDead").checked ? ` · скрыто ликвидированных: ${dead}` : "");
+  // Сколько подходящих поставщиков отсекает только фильтр региона
+  const reg = $("region").value;
+  const elsewhere = reg ? state.data.filter(s => !list.includes(s) && matchesQuery(s) && (!$("cat").value || (s.categories||[]).includes($("cat").value)) && !(s.status==="liquidated" && $("fDead").checked)).length : 0;
+  if(elsewhere) $("summary").innerHTML += ` · <a href="#" onclick="$('region').value='';render();return false">ещё ${elsewhere} в других регионах — показать</a>`;
+  const cats = Object.entries(state.data.reduce((a,s)=>{(s.categories||[]).forEach(c=>a[c]=(a[c]||0)+1);return a},{}));
+  $("grid").innerHTML = list.length ? list.map(card).join("") :
+    `<div class="panel empty" style="grid-column:1/-1"><p>По этим условиям поставщиков нет${elsewhere ? `, но есть <a href="#" onclick="$('region').value='';render();return false">${elsewhere} в других регионах</a>` : ""}.</p>
+     <p>${state.api ? "Запустите сбор выше — сервис поищет новых поставщиков в открытых источниках." : "В демо-наборе 24 поставщика по категориям:"}</p>
+     ${state.api ? "" : `<div class="chips" style="justify-content:center">${cats.map(([c,n])=>`<a href="#" class="chip" onclick="pickCat('${esc(c)}');return false">${esc(c)} · ${n}</a>`).join("")}</div>`}</div>`;
+  updateCbar();
+}
+
+const fmtDate = d => d.split("-").reverse().join(".");
+const stale = s => s.collected_at && (Date.now() - new Date(s.collected_at)) / 864e5 > 180;  // старше полугода
+function showJob(j){
+  state.onlyIds = j && j.result_ids && j.result_ids.length ? new Set(j.result_ids) : null;
+  state.onlyLabel = j ? [j.category, j.city].filter(Boolean).join(", ") : "";
+  render();
+}
+async function loadJobs(){
+  if(!state.api) return;
+  try{
+    const {jobs} = await (await fetch("api/jobs")).json();
+    const done = jobs.filter(j => j.status === "done" && j.found);
+    $("history").innerHTML = done.length ? "Прошлые сборы: " + done.slice(0,6).map(j =>
+      `<a href="#" onclick="openJob(${j.id});return false">${esc(j.category)}${j.city ? ", "+esc(j.city) : ""} (${j.found})</a>`).join(" · ") : "";
+  }catch(e){}
+}
+async function openJob(id){ const j = await (await fetch(`api/jobs/${id}`)).json(); state.data = (await (await fetch("api/suppliers")).json()).suppliers; showJob(j); }
+function pickCat(c){ $("q").value=""; $("region").value=""; $("cat").value=c; render(); }
+async function persist(id){
+  const s = state.data.find(x => x.id === id);
+  if(state.api){
+    await fetch(`api/suppliers/${encodeURIComponent(id)}/note`, {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({stage:s.stage, note:s.note})});
+  }else{
+    const all = store.get(); all[id] = {stage:s.stage, note:s.note}; store.set(all);
+  }
+}
+function setStage(id, v){ state.data.find(x=>x.id===id).stage = v; persist(id); }
+function setNote(id, v){ state.data.find(x=>x.id===id).note = v; persist(id); }
+
+function toggleCompare(id, on){
+  if(on && state.compare.size >= 4){ alertBox("Можно сравнить до 4 поставщиков одновременно."); render(); return; }
+  on ? state.compare.add(id) : state.compare.delete(id); updateCbar();
+}
+function clearCompare(){ state.compare.clear(); render(); }
+function updateCbar(){
+  $("cbar").style.display = state.compare.size ? "block" : "none";
+  $("cbarText").textContent = `Выбрано для сравнения: ${state.compare.size} (до 4)`;
+}
+
+function openModal(html){ $("modalBody").innerHTML = html; $("overlay").style.display = "block"; }
+function closeModal(){ $("overlay").style.display = "none"; }
+function alertBox(t){ openModal(`<h2>Обратите внимание</h2><p>${esc(t)}</p>`); }
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
+
+function openCompare(){
+  const items = state.data.filter(s => state.compare.has(s.id));
+  // «лучшее» подсвечиваем, только если значение есть хотя бы у двух поставщиков в одних единицах
+  const unit = items.find(x=>x.price_from!=null)?.price_unit;
+  const prices = items.filter(s=>s.price_from!=null && s.price_unit===unit).map(s=>s.price_from);
+  const moqs = items.filter(s=>s.moq_kg!=null).map(s=>s.moq_kg);
+  const minPrice = prices.length > 1 ? Math.min(...prices) : NaN;
+  const minMoq = moqs.length > 1 ? Math.min(...moqs) : NaN;
+  const maxScore = Math.max(...items.map(s=>s.score));
+  const rows = [
+    ["Оценка", s => s.score, s => s.score === maxScore],
+    ["Город / регион", s => [s.city, s.region].filter(Boolean).join(", ")],
+    ["Категории", s => (s.categories||[]).join(", ")],
+    ["Товары", s => (s.products||[]).join("; ")],
+    ["Цена", s => s.price_text, s => s.price_from === minPrice],
+    ["Мин. заказ", s => s.moq_text, s => s.moq_kg === minMoq],
+    ["Доставка", s => s.delivery_text],
+    ["Регион работы", s => s.delivery_scope],
+    ["Документы", s => s.certificates_text, s => s.has_documents && !items.every(x=>x.has_documents)],
+    ["Телефон", s => (s.phones||[]).join(", ")],
+    ["Email", s => (s.emails||[]).join(", ")],
+    ["Сайт", s => s.website],
+    ["ИНН / с какого года", s => [s.inn, s.registered && s.registered.slice(0,4)].filter(Boolean).join(" / ")],
+    ["Риски", s => (s.warnings||[]).join("; ")],
+    ["Статус работы", s => STAGES[s.stage]],
+    ["Заметка", s => s.note],
+  ];
+  openModal(`<h2>Сравнение поставщиков</h2><div style="overflow:auto"><table class="cmpt">
+    <tr><th></th>${items.map(s=>`<td><b>${esc(s.name)}</b></td>`).join("")}</tr>
+    ${rows.map(([label, get, best]) => `<tr><th>${label}</th>${items.map(s => {
+      const v = get(s); return `<td class="${best && best(s) && items.length>1 ? "best":""}">${v || v===0 ? esc(v) : '<span class="na">—</span>'}</td>`;}).join("")}</tr>`).join("")}
+  </table></div><p class="src">Зелёным выделено лучшее значение в строке (цены сравниваются только в одинаковых единицах).</p>`);
+}
+
+function openScore(id){
+  const s = state.data.find(x => x.id === id);
+  const bd = s.score_breakdown || [];
+  openModal(`<h2>${esc(s.name)}: оценка ${s.score}/100</h2>
+    <p class="src">Оценка показывает, насколько поставщик «готов к разговору»: можно ли с ним связаться, прозрачны ли условия, есть ли документы и как давно работает компания. Это подсказка для очерёдности звонков, а не гарантия качества.</p>
+    <div class="bd"><ul>${bd.map(i => `<li class="${i.points?"":"z"}"><span>${esc(i.label)}</span><b>${i.points>0?"+":""}${i.points} / ${i.max}</b></li>`).join("")}</ul></div>`);
+}
+
+function openRequest(id){
+  const s = state.data.find(x => x.id === id);
+  const subject = `Запрос коммерческого предложения: ${(s.categories||[])[0] || "поставка продукции"}`;
+  const body = `Здравствуйте!
+
+Нашли вашу компанию${s.source_url ? " в каталоге производителей" : ""} и рассматриваем как поставщика (${(s.products||[]).slice(0,2).join(", ")}).
+
+Просим прислать коммерческое предложение:
+1. Актуальный прайс-лист и цены за единицу при объёмах ___;
+2. Минимальный объём заказа и фасовку;
+3. Условия и сроки доставки до г. ___ (или самовывоза);
+4. Пакет документов: декларации/сертификаты соответствия, ветеринарные документы (если применимо), ГОСТ/ТУ;
+5. Условия оплаты и возможность отсрочки, наличие НДС;
+6. Возможность получить пробную партию или образцы.
+
+Заранее спасибо!
+С уважением,
+___`;
+  const mail = (s.emails||[])[0];
+  openModal(`<h2>Запрос КП — ${esc(s.name)}</h2>
+    <p class="src">Шаблон письма: заполните пропуски и отправьте. Статус поставщика переключится на «Связались».</p>
+    <p><b>Тема:</b> ${esc(subject)}</p><pre class="mail" id="mailText">${esc(body)}</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${mail ? `<a class="btn primary" href="mailto:${esc(mail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}" onclick="markContacted('${esc(s.id)}')">Открыть в почте (${esc(mail)})</a>` : '<span class="na">Email не найден — используйте телефон или форму на сайте.</span>'}
+      <button class="btn" onclick="copyMail('${esc(s.id)}')">Скопировать текст</button>
+    </div>`);
+}
+function markContacted(id){ const s = state.data.find(x=>x.id===id); if(s.stage==="new"){ s.stage="contacted"; persist(id); render(); } }
+async function copyMail(id){
+  try{ await navigator.clipboard.writeText($("mailText").textContent); }catch(e){}
+  markContacted(id);
+}
+
+function exportCsv(){
+  if(state.api){ location.href = "api/export.csv"; return; }
+  const cols = [["Название","name"],["Юрлицо","legal_name"],["ИНН","inn"],["Статус","status"],["Город","city"],["Регион","region"],
+    ["Категории","categories"],["Товары","products"],["Телефоны","phones"],["Email","emails"],["Сайт","website"],["Цена","price_text"],
+    ["Мин. заказ","moq_text"],["Документы","certificates_text"],["Доставка","delivery_text"],["Регион работы","delivery_scope"],
+    ["Оценка","score"],["Статус работы","stage"],["Заметка","note"],["Источник","source_url"]];
+  const cell = v => '"' + String(Array.isArray(v) ? v.join("; ") : (v ?? "")).replace(/"/g,'""') + '"';
+  const list = sorted(state.data.filter(matches));
+  const csv = "﻿" + [cols.map(c=>cell(c[0])).join(";"), ...list.map(s => cols.map(([,k]) => cell(k==="stage" ? STAGES[s.stage] : s[k])).join(";"))].join("\r\n");
+  const tcell = v => String(Array.isArray(v) ? v.join("; ") : (v ?? "")).replace(/[\t\r\n]+/g," ");
+  window._tsv = [cols.map(c=>c[0]).join("\t"), ...list.map(s => cols.map(([,k]) => tcell(k==="stage" ? STAGES[s.stage] : s[k])).join("\t"))].join("\n");
+  window._csv = csv;
+  openModal(`<h2>Экспорт ${list.length} поставщиков</h2>
+    <p class="src">Выгружаются поставщики с учётом текущих фильтров, вместе с вашими статусами и заметками. Разделитель — точка с запятой, файл открывается в Excel.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="saveCsv(this)">Скачать CSV</button>
+    <button class="btn" onclick="copyCsv(this)">Скопировать таблицу (вставить в Excel)</button></div>`);
+}
+async function saveCsv(btn){
+  // В опубликованном артефакте файл отдаётся через capability downloads, локально — обычной ссылкой
+  let dl = null;
+  try{ if(window.claude?.use) dl = await window.claude.use("downloads"); }catch(e){}
+  if(dl){
+    try{ await dl.save({filename:"postavshchiki.csv", data:window._csv}); btn.textContent = "Сохранено"; }
+    catch(e){ btn.textContent = "Сохранение отменено"; }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([window._csv], {type:"text/csv;charset=utf-8"}));
+  a.download = "postavshchiki.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+async function copyCsv(btn){
+  try{ await navigator.clipboard.writeText(window._tsv); btn.textContent = "Скопировано"; }
+  catch(e){ btn.textContent = "Браузер запретил копирование"; }
+}
+
+async function startLive(){
+  const category = $("q").value.trim() || $("cat").value;
+  if(!category){ alertBox("Введите, что ищем (например «мука» или «упаковка дой-пак»), и при необходимости выберите регион."); return; }
+  const reg = $("region").value;
+  const city = Object.entries(REGION_OF).find(([,r]) => r === reg)?.[0] || reg.replace(/ обл\.$| край$/,"");
+  if(category.length > 80){ alertBox("Слишком длинный запрос: сформулируйте его короче (до 80 символов), например «мука в/с» вместо полного описания."); return; }
+  $("liveBtn").disabled = true; $("log").style.display = "block"; $("log").textContent = "Запускаю…\n";
+  let job_id;
+  try{
+    const r = await fetch("api/search", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({category, city})});
+    if(!r.ok) throw new Error(r.status === 422 ? "запрос не прошёл проверку (длина 2–80 символов)" : "сервер ответил " + r.status);
+    job_id = (await r.json()).job_id;
+  }catch(e){
+    $("log").textContent = "Не удалось запустить сбор: " + e.message; $("liveBtn").disabled = false; return;
+  }
+  const poll = async () => {
+    let j;
+    try{ j = await (await fetch(`api/jobs/${job_id}`)).json(); }
+    catch(e){ $("log").textContent += "\nНет связи с сервером, повторяю…"; setTimeout(poll, 3000); return; }
+    $("log").textContent = j.log.join("\n"); $("log").scrollTop = 1e6;
+    if(j.status === "running"){ setTimeout(poll, 1500); return; }
+    $("liveBtn").disabled = false;
+    state.data = (await (await fetch("api/suppliers")).json()).suppliers;
+    fillSelects();
+    // Показываем именно то, что нашёл этот сбор (фильтры по региону сбрасываем: город уже учтён в поиске)
+    $("q").value = ""; $("cat").value = ""; $("region").value = "";
+    showJob(j);
+    loadJobs();
+  };
+  poll();
+}
+
+["q","cat","region","sort","fDeliver","fPrice","fMoq","fDocs","fShip","fDead","fMine"].forEach(id => $(id).addEventListener("input", render));
+load();
+</script>
+</body>
+</html>
