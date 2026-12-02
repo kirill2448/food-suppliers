@@ -1,4 +1,4 @@
-# Публикация демо-версии (dist/index.html) на GitHub Pages при каждом пуше в main
+# Тесты на Python 3.8 и 3.12, затем публикация демо-версии (dist/index.html) на GitHub Pages
 name: pages
 on: { push: { branches: [main] }, workflow_dispatch: {} }
 permissions: { contents: read, pages: write, id-token: write }
@@ -6,22 +6,28 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix: { python: ["3.8", "3.12"] }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "${{ matrix.python }}" }
-      - run: pip install -r requirements.txt && pytest -q
+      - uses: actions/checkout@v7
+      # uv ставит любую версию Python, в том числе 3.8, которой нет в образах ubuntu-latest
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p ${{ matrix.python }} .venv
+          uv pip install -p .venv -r requirements.txt
+          .venv/bin/python -m pytest -q
   deploy:
     needs: test
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt && pytest -q && python scripts/build_static.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p 3.12 .venv
+          uv pip install -p .venv -r requirements.txt
+          .venv/bin/python scripts/build_static.py
+      - uses: actions/upload-pages-artifact@v5
         with: { path: dist }
       - id: d
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
