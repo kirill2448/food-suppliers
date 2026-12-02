@@ -27,7 +27,7 @@ def parse_site(html: str, url: str) -> dict:
     og = soup.find("meta", attrs={"property": "og:site_name"})
     # Заголовок страницы — это реклама («Купить гречку оптом…»), а не название компании:
     # берём og:site_name, иначе домен; заголовок идёт в описание товаров
-    host = urlparse(url).netloc.removeprefix("www.")
+    host = re.sub(r"^www\.", "", urlparse(url).netloc)  # не removeprefix: поддерживаем Python 3.8
     name = (og.get("content", "").strip() if og else "") or host
     text = "\n".join(l.strip() for l in soup.get_text("\n").splitlines() if l.strip())
 

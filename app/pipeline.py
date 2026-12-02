@@ -26,7 +26,7 @@ class Fetcher:
 
     def __init__(self, client: Optional[httpx.AsyncClient] = None, respect_robots: bool = True):
         self.client = client or httpx.AsyncClient(headers=HEADERS, timeout=15, follow_redirects=True)
-        self._lock = asyncio.Semaphore(4)
+        self._lock: Optional[asyncio.Semaphore] = None  # создаётся внутри цикла событий (важно для Python 3.8)
         self.respect_robots = respect_robots
         self._robots: dict[str, Optional[RobotFileParser]] = {}
 
@@ -52,6 +52,8 @@ class Fetcher:
         if not await self.allowed(url):
             log.info("robots.txt запрещает %s", url)
             return None
+        if self._lock is None:
+            self._lock = asyncio.Semaphore(4)
         async with self._lock:
             try:
                 r = await self.client.get(url)
