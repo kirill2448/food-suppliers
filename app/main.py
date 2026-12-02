@@ -1,0 +1,103 @@
+"""HTTP API + раздача интерфейса.
+
+Запуск: uvicorn app.main:app --reload  →  http://localhost:8000
+"""
+from __future__ import annotations
+
+import csv
+import io
+from pathlib import Path
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import db, pipeline
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+STAGES = {"new", "contacted", "waiting", "selected", "rejected"}
+
+app = FastAPI(title="Поиск поставщиков продуктов питания", version="1.0")
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    db.init(seed=True)
+
+
+class SearchRequest(BaseModel):
+    category: str = Field(..., min_length=2, max_length=80, examples=["мука"])
+    city: str = Field("", max_length=60, examples=["Москва"])
+    max_links: int = Field(12, ge=1, le=40)
+
+
+class NoteRequest(BaseModel):
+    stage: str = "new"
+    note: str = Field("", max_length=4000)
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "mode": "api"}
+
+
+@app.get("/api/suppliers")
+def suppliers():
+    return {"suppliers": db.list_suppliers()}
+
+
+@app.put("/api/suppliers/{supplier_id}/note")
+def put_note(supplier_id: str, body: NoteRequest):
+    if body.stage not in STAGES:
+        raise HTTPException(400, f"stage must be one of {sorted(STAGES)}")
+    db.save_note(supplier_id, body.stage, body.note)
+    return {"ok": True}
+
+
+async def _run_job(job_id: int, req: SearchRequest):
+    try:
+        found = await pipeline.run(req.category, req.city, req.max_links,
+                                   progress=lambda m: db.update_job(job_id, message=m))
+        db.upsert_many(found)
+        db.update_job(job_id, status="done", found=len(found))
+    except Exception as e:  # noqa: BLE001 — показываем пользователю причину
+        db.update_job(job_id, status="error", message=f"Ошибка: {e}")
+
+
+@app.post("/api/search")
+async def start_search(req: SearchRequest, bg: BackgroundTasks):
+    job_id = db.create_job(req.category, req.city)
+    bg.add_task(_run_job, job_id, req)
+    return {"job_id": job_id}
+
+
+@app.get("/api/jobs/{job_id}")
+def job(job_id: int):
+    j = db.get_job(job_id)
+    if not j:
+        raise HTTPException(404)
+    return j
+
+
+@app.get("/api/export.csv")
+def export_csv():
+    cols = ["name", "legal_name", "inn", "status", "city", "region", "categories", "phones", "emails",
+            "website", "price_text", "moq_text", "certificates_text", "delivery_text", "score", "stage",
+            "note", "source_url"]
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(cols)
+    for s in sorted(db.list_suppliers(), key=lambda x: -x.get("score", 0)):
+        w.writerow(["; ".join(v) if isinstance(v := s.get(c, ""), list) else v for c in cols])
+    data = "﻿" + buf.getvalue()  # BOM — чтобы Excel открыл кириллицу
+    return StreamingResponse(iter([data]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=suppliers.csv"})
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+app.mount("/", StaticFiles(directory=STATIC), name="static")

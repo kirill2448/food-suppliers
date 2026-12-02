@@ -1,0 +1,7 @@
+# Бесплатный деплой backend на Render.com: New → Blueprint → указать этот репозиторий
+services:
+  - type: web
+    name: food-suppliers
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health

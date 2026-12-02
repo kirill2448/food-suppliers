@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Поставщики продуктов питания — поиск и сравнение</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#fff; --ink:#1d2321; --muted:#68716d; --line:#e3e1da;
+  --accent:#2f6b4f; --accent-2:#e9f2ec; --warn:#a8461f; --warn-bg:#fbeee7; --gold:#b98a1b;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);
+}
+*{box-sizing:border-box}
+:root{color-scheme:light}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--accent)}
+button,select,input,textarea{font:inherit;color:inherit}
+header{background:var(--ink);color:#fff;padding:18px 24px}
+.hwrap{max-width:1240px;margin:0 auto;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.01em}
+header .sub{color:#b9c4bf;font-size:13px}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;background:#33403b;color:#d5e3dc;white-space:nowrap}
+.badge.live{background:#2f6b4f;color:#fff}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#c9c6bc}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#285d44}
+.btn.ghost{background:transparent;border-color:#4a5752;color:#fff}
+.btn.sm{padding:5px 10px;font-size:13px}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 120px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.filters{padding:16px;display:grid;grid-template-columns:2fr 1.2fr 1.2fr 1fr;gap:12px}
+.filters label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.filters input,.filters select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.toggles{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:#3c4441}
+.filters .toggles input{width:auto;margin:0}
+.cbar .btn:not(.primary){color:var(--ink)}
+.toggles label{display:flex;gap:6px;align-items:center;font-size:14px;color:#3c4441;margin:0;cursor:pointer}
+.live{margin-top:12px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.live .t{font-weight:600}
+.live .d{color:var(--muted);font-size:13px;flex:1;min-width:260px}
+.log{width:100%;font:12px/1.5 ui-monospace,Menlo,monospace;background:#f3f2ed;border-radius:8px;padding:8px 10px;max-height:150px;overflow:auto;display:none;white-space:pre-wrap}
+.summary{display:flex;gap:12px;align-items:center;margin:18px 2px 10px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+.summary b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(370px,1fr));gap:14px}
+.card{padding:16px;display:flex;flex-direction:column;gap:10px;position:relative}
+.card.dead{opacity:.72}
+.top{display:flex;gap:12px;align-items:flex-start}
+.score{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;cursor:pointer;border:none;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),#ebe9e3 0)}
+.score span{width:42px;height:42px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.name{font-weight:650;font-size:16px;line-height:1.25}
+.meta{color:var(--muted);font-size:13px;margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;background:var(--accent-2);color:#245a40;padding:2px 8px;border-radius:99px}
+.chip.gray{background:#efeee9;color:#535b57}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13.5px}
+.facts div{min-width:0}
+.facts .k{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+.facts .v{overflow-wrap:anywhere}
+.na{color:#a3a9a5}
+.products{font-size:13.5px;color:#3c4441}
+.contacts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13.5px}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:7px 10px;font-size:13px}
+.work{display:flex;gap:8px;align-items:center;border-top:1px dashed var(--line);padding-top:10px;flex-wrap:wrap}
+.work select{padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}
+.work textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;resize:vertical;min-height:36px}
+.cmp{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+.src{font-size:12px;color:var(--muted)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+/* compare bar & modal */
+.cbar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:12px 24px;display:none;z-index:5}
+.cbar .hwrap{gap:12px}
+.overlay{position:fixed;inset:0;background:rgba(20,25,23,.45);display:none;z-index:10;overflow:auto;padding:30px 16px}
+.modal{max-width:1100px;margin:0 auto;background:#fff;border-radius:14px;padding:20px 22px;position:relative}
+.modal h2{margin:0 0 12px;font-size:19px}
+.close{position:absolute;right:14px;top:12px;border:none;background:none;font-size:24px;cursor:pointer;color:var(--muted)}
+table.cmpt{width:100%;border-collapse:collapse;font-size:13.5px}
+.cmpt th,.cmpt td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.cmpt th{color:var(--muted);font-weight:500;width:170px;background:#faf9f6}
+.cmpt td.best{background:#eaf4ee;font-weight:600}
+.bd li{display:flex;justify-content:space-between;gap:20px;padding:4px 0;border-bottom:1px solid #f0efea}
+.bd ul{list-style:none;padding:0;margin:0}
+.bd .z{color:#a3a9a5}
+.howto{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;font-size:14px}
+.howto h3{font-size:15px;margin:4px 0}
+pre.mail{white-space:pre-wrap;background:#f6f5f1;border-radius:10px;padding:12px;font:13.5px/1.5 inherit}
+@media(max-width:820px){.filters{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}header{padding:14px}main{padding:14px 12px 120px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <div>
+      <h1>Поиск поставщиков продуктов питания</h1>
+      <div class="sub">Ингредиенты, готовая продукция, упаковка — с контактами, условиями и оценкой «с кем связаться первым»</div>
+    </div>
+    <div class="spacer"></div>
+    <span id="mode" class="badge">…</span>
+    <button class="btn ghost sm" onclick="openHowto()">Как это работает</button>
+    <button class="btn ghost sm" onclick="exportCsv()">Экспорт CSV</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel filters" aria-label="Фильтры">
+    <div>
+      <label for="q">Что ищем</label>
+      <input id="q" type="search" placeholder="например: моцарелла, дой-пак, гречка, паприка">
+    </div>
+    <div>
+      <label for="cat">Категория</label>
+      <select id="cat"><option value="">Все категории</option></select>
+    </div>
+    <div>
+      <label for="region">Город / регион закупщика</label>
+      <select id="region"><option value="">Любой</option></select>
+    </div>
+    <div>
+      <label for="sort">Сортировка</label>
+      <select id="sort">
+        <option value="score">По оценке (рекомендуемые)</option>
+        <option value="price">По цене (есть цена — выше)</option>
+        <option value="moq">По мин. заказу (меньше — выше)</option>
+        <option value="name">По названию</option>
+      </select>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="fDeliver" checked> учитывать поставщиков с доставкой по РФ</label>
+      <label><input type="checkbox" id="fPrice"> есть цена</label>
+      <label><input type="checkbox" id="fMoq"> указан мин. заказ</label>
+      <label><input type="checkbox" id="fDocs"> есть документы / ГОСТ</label>
+      <label><input type="checkbox" id="fDead" checked> скрыть ликвидированные</label>
+      <label><input type="checkbox" id="fMine"> только в работе (есть статус/заметка)</label>
+    </div>
+  </section>
+
+  <section class="panel live" aria-label="Парсинг">
+    <div class="t">Найти новых поставщиков в открытых источниках</div>
+    <div class="d" id="liveDesc"></div>
+    <button class="btn primary" id="liveBtn" onclick="startLive()">Запустить сбор</button>
+    <div class="log" id="log"></div>
+  </section>
+
+  <div class="summary" id="summary"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<div class="cbar" id="cbar"><div class="hwrap">
+  <span id="cbarText"></span><div class="spacer"></div>
+  <button class="btn sm" onclick="clearCompare()">Очистить</button>
+  <button class="btn primary sm" onclick="openCompare()">Сравнить</button>
+</div></div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" role="dialog" aria-modal="true"><button class="close" onclick="closeModal()" aria-label="Закрыть">×</button><div id="modalBody"></div></div>
+</div>
+
+<script>
+/*__SEED__*/
+const STAGES = {new:"Новый", contacted:"Связались", waiting:"Ждём КП", selected:"Выбран", rejected:"Отказ"};
+const REGION_OF = {"Москва":"Москва и МО","Санкт-Петербург":"Санкт-Петербург и ЛО","Краснодар":"Краснодарский край",
+  "Екатеринбург":"Свердловская обл.","Новосибирск":"Новосибирская обл.","Казань":"Татарстан","Омск":"Омская обл."};
+const state = {api:false, data:[], compare:new Set(), notes:{}};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(){ try{ return JSON.parse(localStorage.getItem("supplier-notes")||"{}"); }catch(e){ return {}; } },
+  set(v){ try{ localStorage.setItem("supplier-notes", JSON.stringify(v)); }catch(e){} }
+};
+
+async function load(){
+  try{
+    const r = await fetch("api/health", {cache:"no-store"});
+    if(r.ok && (await r.json()).mode === "api") state.api = true;
+  }catch(e){}
+  if(state.api){
+    state.data = (await (await fetch("api/suppliers")).json()).suppliers;
+  }else if(window.SEED){
+    state.data = window.SEED.suppliers;
+  }else{
+    try{ state.data = (await (await fetch("data/suppliers.json")).json()).suppliers; }catch(e){ state.data = []; }
+  }
+  const local = store.get();
+  state.data.forEach(s => {
+    if(!state.api){ s.stage = local[s.id]?.stage || "new"; s.note = local[s.id]?.note || ""; }
+    if(s.score === undefined) s.score = 0;
+  });
+  $("mode").textContent = state.api ? "Парсер подключён" : "Демо: данные собраны 02.12.2026";
+  $("mode").className = "badge" + (state.api ? " live" : "");
+  $("liveDesc").innerHTML = state.api
+    ? "Сервис найдёт карточки производителей в каталоге ProductCenter и сайты оптовиков через поисковик, зайдёт на сайты за контактами, ценами, мин. партией и документами. Берёт категорию и город из фильтров выше."
+    : "В демо-версии без сервера сбор отключён — показаны " + state.data.length + " поставщиков, уже собранных парсером из открытых источников. Чтобы искать новых, запустите backend (README: <code>uvicorn app.main:app</code>).";
+  if(!state.api){ $("liveBtn").disabled = true; $("liveBtn").title = "Нужен запущенный backend"; $("liveBtn").style.opacity=.5; }
+  fillSelects(); render();
+}
+
+function fillSelects(){
+  const keep = [$("cat").value, $("region").value];
+  const cats = [...new Set(state.data.flatMap(s => s.categories||[]))].sort();
+  $("cat").innerHTML = '<option value="">Все категории</option>' + cats.map(c=>`<option>${esc(c)}</option>`).join("");
+  const regs = [...new Set(state.data.map(s => s.region).filter(Boolean))].sort();
+  $("region").innerHTML = '<option value="">Любой</option>' + regs.map(r=>`<option>${esc(r)}</option>`).join("");
+  $("cat").value = keep[0]; $("region").value = keep[1];
+}
+
+function matches(s){
+  const q = $("q").value.trim().toLowerCase();
+  if(q){
+    const hay = [s.name, s.legal_name, ...(s.products||[]), ...(s.categories||[]), s.city].join(" ").toLowerCase();
+    if(!q.split(/\s+/).every(w => hay.includes(w))) return false;
+  }
+  if($("cat").value && !(s.categories||[]).includes($("cat").value)) return false;
+  const reg = $("region").value;
+  if(reg && s.region !== reg){
+    const nationwide = /росси/i.test(s.delivery_scope||"");
+    if(!($("fDeliver").checked && nationwide)) return false;
+  }
+  if($("fPrice").checked && s.price_from == null) return false;
+  if($("fMoq").checked && !hasMoq(s)) return false;
+  if($("fDocs").checked && !s.has_documents) return false;
+  if($("fDead").checked && s.status === "liquidated") return false;
+  if($("fMine").checked && s.stage === "new" && !s.note) return false;
+  return true;
+}
+const hasMoq = s => !!s.moq_text && !/не указ/i.test(s.moq_text);
+const localBonus = s => $("region").value && s.region === $("region").value ? 1 : 0;
+
+function sorted(list){
+  const by = $("sort").value;
+  return list.sort((a,b) => {
+    if(by === "name") return a.name.localeCompare(b.name, "ru");
+    if(by === "price") return (a.price_from==null) - (b.price_from==null) || (a.score<b.score?1:-1);
+    if(by === "moq"){
+      const m = s => s.moq_kg ?? (hasMoq(s) ? 1e7 : 1e9);
+      return m(a) - m(b);
+    }
+    return localBonus(b) - localBonus(a) || b.score - a.score;
+  });
+}
+
+function scoreColor(p){ return p >= 75 ? "#2f6b4f" : p >= 55 ? "#b98a1b" : p > 0 ? "#a8461f" : "#9aa09c"; }
+
+function fact(k, v){ return `<div><div class="k">${k}</div><div class="v">${v ? esc(v) : '<span class="na">не указано</span>'}</div></div>`; }
+
+function card(s){
+  const dead = s.status === "liquidated";
+  const local = $("region").value && s.region === $("region").value;
+  const phones = (s.phones||[]).map(p => `<a href="tel:${esc(p.replace(/[^\d+]/g,"").slice(0,12))}">${esc(p)}</a>`).join(" · ");
+  const emails = (s.emails||[]).map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(" · ");
+  const site = s.website ? `<a href="${esc(s.website)}" target="_blank" rel="noopener">${esc(s.website.replace(/^https?:\/\/(www\.)?/,""))}</a>` : "";
+  return `<article class="panel card ${dead?"dead":""}">
+    <div class="top">
+      <button class="score" style="--p:${s.score};--c:${scoreColor(s.score)}" onclick="openScore('${esc(s.id)}')" title="Из чего сложилась оценка"><span>${s.score}</span></button>
+      <div style="min-width:0;flex:1">
+        <div class="name">${esc(s.name)}</div>
+        <div class="meta">${esc(s.city)}${s.region && !s.region.startsWith(s.city) ? ", "+esc(s.region) : ""}${s.legal_name ? " · "+esc(s.legal_name) : ""}${s.inn ? " · ИНН "+esc(s.inn) : ""}</div>
+      </div>
+    </div>
+    <div class="chips">${(s.categories||[]).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}
+      ${local?'<span class="chip gray">в вашем регионе</span>':""}${(s.extras||[]).slice(0,2).map(e=>`<span class="chip gray">${esc(e)}</span>`).join("")}</div>
+    <div class="products">${esc((s.products||[]).join(" · "))}</div>
+    <div class="facts">
+      ${fact("Цена", s.price_text)}${fact("Мин. заказ", s.moq_text)}
+      ${fact("Доставка", s.delivery_text)}${fact("Документы", s.certificates_text)}
+    </div>
+    <div class="contacts">${phones}${phones&&emails?"<span>·</span>":""}${emails}${site?"<span>·</span>"+site:""}${!phones&&!emails?'<span class="na">контакты не найдены</span>':""}</div>
+    ${(s.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join("")}
+    <div class="work">
+      <select onchange="setStage('${esc(s.id)}', this.value)" aria-label="Статус работы">${Object.entries(STAGES).map(([k,v])=>`<option value="${k}" ${s.stage===k?"selected":""}>${v}</option>`).join("")}</select>
+      <label class="cmp"><input type="checkbox" ${state.compare.has(s.id)?"checked":""} onchange="toggleCompare('${esc(s.id)}', this.checked)"> сравнить</label>
+      <div class="spacer"></div>
+      ${!dead ? `<button class="btn sm" onclick="openRequest('${esc(s.id)}')">Запросить КП</button>`:""}
+      <textarea placeholder="Заметка: договорённости, цены из КП, впечатления…" onchange="setNote('${esc(s.id)}', this.value)">${esc(s.note)}</textarea>
+      <div class="src">Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
+    </div>
+  </article>`;
+}
+
+function render(){
+  const list = sorted(state.data.filter(matches));
+  const dead = state.data.filter(s => s.status === "liquidated").length;
+  const withPrice = list.filter(s => s.price_from != null).length;
+  $("summary").innerHTML = `Найдено <b>${list.length}</b> из ${state.data.length} · с ценой: ${withPrice} · с документами: ${list.filter(s=>s.has_documents).length}` +
+    (dead && $("fDead").checked ? ` · скрыто ликвидированных: ${dead}` : "");
+  $("grid").innerHTML = list.length ? list.map(card).join("") :
+    `<div class="panel empty" style="grid-column:1/-1">Ничего не найдено. Ослабьте фильтры${state.api ? " или запустите сбор новых поставщиков выше" : ""}.</div>`;
+  updateCbar();
+}
+
+async function persist(id){
+  const s = state.data.find(x => x.id === id);
+  if(state.api){
+    await fetch(`api/suppliers/${encodeURIComponent(id)}/note`, {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({stage:s.stage, note:s.note})});
+  }else{
+    const all = store.get(); all[id] = {stage:s.stage, note:s.note}; store.set(all);
+  }
+}
+function setStage(id, v){ state.data.find(x=>x.id===id).stage = v; persist(id); }
+function setNote(id, v){ state.data.find(x=>x.id===id).note = v; persist(id); }
+
+function toggleCompare(id, on){
+  if(on && state.compare.size >= 4){ alertBox("Можно сравнить до 4 поставщиков одновременно."); render(); return; }
+  on ? state.compare.add(id) : state.compare.delete(id); updateCbar();
+}
+function clearCompare(){ state.compare.clear(); render(); }
+function updateCbar(){
+  $("cbar").style.display = state.compare.size ? "block" : "none";
+  $("cbarText").textContent = `Выбрано для сравнения: ${state.compare.size} (до 4)`;
+}
+
+function openModal(html){ $("modalBody").innerHTML = html; $("overlay").style.display = "block"; }
+function closeModal(){ $("overlay").style.display = "none"; }
+function alertBox(t){ openModal(`<h2>Обратите внимание</h2><p>${esc(t)}</p>`); }
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
+
+function openCompare(){
+  const items = state.data.filter(s => state.compare.has(s.id));
+  // «лучшее» подсвечиваем, только если значение есть хотя бы у двух поставщиков в одних единицах
+  const unit = items.find(x=>x.price_from!=null)?.price_unit;
+  const prices = items.filter(s=>s.price_from!=null && s.price_unit===unit).map(s=>s.price_from);
+  const moqs = items.filter(s=>s.moq_kg!=null).map(s=>s.moq_kg);
+  const minPrice = prices.length > 1 ? Math.min(...prices) : NaN;
+  const minMoq = moqs.length > 1 ? Math.min(...moqs) : NaN;
+  const maxScore = Math.max(...items.map(s=>s.score));
+  const rows = [
+    ["Оценка", s => s.score, s => s.score === maxScore],
+    ["Город / регион", s => [s.city, s.region].filter(Boolean).join(", ")],
+    ["Категории", s => (s.categories||[]).join(", ")],
+    ["Товары", s => (s.products||[]).join("; ")],
+    ["Цена", s => s.price_text, s => s.price_from === minPrice],
+    ["Мин. заказ", s => s.moq_text, s => s.moq_kg === minMoq],
+    ["Доставка", s => s.delivery_text],
+    ["Регион работы", s => s.delivery_scope],
+    ["Документы", s => s.certificates_text, s => s.has_documents && !items.every(x=>x.has_documents)],
+    ["Телефон", s => (s.phones||[]).join(", ")],
+    ["Email", s => (s.emails||[]).join(", ")],
+    ["Сайт", s => s.website],
+    ["ИНН / с какого года", s => [s.inn, s.registered && s.registered.slice(0,4)].filter(Boolean).join(" / ")],
+    ["Риски", s => (s.warnings||[]).join("; ")],
+    ["Статус работы", s => STAGES[s.stage]],
+    ["Заметка", s => s.note],
+  ];
+  openModal(`<h2>Сравнение поставщиков</h2><div style="overflow:auto"><table class="cmpt">
+    <tr><th></th>${items.map(s=>`<td><b>${esc(s.name)}</b></td>`).join("")}</tr>
+    ${rows.map(([label, get, best]) => `<tr><th>${label}</th>${items.map(s => {
+      const v = get(s); return `<td class="${best && best(s) && items.length>1 ? "best":""}">${v || v===0 ? esc(v) : '<span class="na">—</span>'}</td>`;}).join("")}</tr>`).join("")}
+  </table></div><p class="src">Зелёным выделено лучшее значение в строке (цены сравниваются только в одинаковых единицах).</p>`);
+}
+
+function openScore(id){
+  const s = state.data.find(x => x.id === id);
+  const bd = s.score_breakdown || [];
+  openModal(`<h2>${esc(s.name)}: оценка ${s.score}/100</h2>
+    <p class="src">Оценка показывает, насколько поставщик «готов к разговору»: можно ли с ним связаться, прозрачны ли условия, есть ли документы и как давно работает компания. Это подсказка для очерёдности звонков, а не гарантия качества.</p>
+    <div class="bd"><ul>${bd.map(i => `<li class="${i.points?"":"z"}"><span>${esc(i.label)}</span><b>${i.points>0?"+":""}${i.points} / ${i.max}</b></li>`).join("")}</ul></div>`);
+}
+
+function openRequest(id){
+  const s = state.data.find(x => x.id === id);
+  const subject = `Запрос коммерческого предложения: ${(s.categories||[])[0] || "поставка продукции"}`;
+  const body = `Здравствуйте!
+
+Нашли вашу компанию${s.source_url ? " в каталоге производителей" : ""} и рассматриваем как поставщика (${(s.products||[]).slice(0,2).join(", ")}).
+
+Просим прислать коммерческое предложение:
+1. Актуальный прайс-лист и цены за единицу при объёмах ___;
+2. Минимальный объём заказа и фасовку;
+3. Условия и сроки доставки до г. ___ (или самовывоза);
+4. Пакет документов: декларации/сертификаты соответствия, ветеринарные документы (если применимо), ГОСТ/ТУ;
+5. Условия оплаты и возможность отсрочки, наличие НДС;
+6. Возможность получить пробную партию или образцы.
+
+Заранее спасибо!
+С уважением,
+___`;
+  const mail = (s.emails||[])[0];
+  openModal(`<h2>Запрос КП — ${esc(s.name)}</h2>
+    <p class="src">Шаблон письма: заполните пропуски и отправьте. Статус поставщика переключится на «Связались».</p>
+    <p><b>Тема:</b> ${esc(subject)}</p><pre class="mail" id="mailText">${esc(body)}</pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${mail ? `<a class="btn primary" href="mailto:${esc(mail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}" onclick="markContacted('${esc(s.id)}')">Открыть в почте (${esc(mail)})</a>` : '<span class="na">Email не найден — используйте телефон или форму на сайте.</span>'}
+      <button class="btn" onclick="copyMail('${esc(s.id)}')">Скопировать текст</button>
+    </div>`);
+}
+function markContacted(id){ const s = state.data.find(x=>x.id===id); if(s.stage==="new"){ s.stage="contacted"; persist(id); render(); } }
+async function copyMail(id){
+  try{ await navigator.clipboard.writeText($("mailText").textContent); }catch(e){}
+  markContacted(id);
+}
+
+function openHowto(){
+  openModal(`<h2>Как это работает</h2><div class="howto">
+    <div><h3>1. Сбор</h3>Backend ищет поставщиков по категории и городу: каталог производителей ProductCenter.ru (там есть «мин. партия», «цена от», реквизиты и отметка ФНС о ликвидации) и сайты оптовиков из поисковой выдачи.</div>
+    <div><h3>2. Разбор и обогащение</h3>Из карточки берутся контакты, ИНН, цена, мин. заказ; затем парсер заходит на сайт поставщика (главная, «Контакты», «Доставка») и дополняет пустые поля: телефоны, email, упоминания сертификатов, условия доставки.</div>
+    <div><h3>3. Очистка и оценка</h3>Дубли склеиваются по ИНН и домену. Каждый поставщик получает прозрачный балл 0–100 и предупреждения о рисках (ликвидация, нет ИНН, молодая компания).</div>
+    <div><h3>4. Работа закупщика</h3>Фильтры по категории, региону и условиям; сравнение до 4 поставщиков в таблице; статус воронки и заметки; шаблон запроса КП; выгрузка в CSV/Excel.</div>
+  </div><p class="src">Источник каждого поставщика указан в карточке — данные можно перепроверить в один клик. Поля, которых нет в источнике, помечены «не указано»: сервис не додумывает данные.</p>`);
+}
+
+function exportCsv(){
+  if(state.api){ location.href = "api/export.csv"; return; }
+  const cols = [["Название","name"],["Юрлицо","legal_name"],["ИНН","inn"],["Статус","status"],["Город","city"],["Регион","region"],
+    ["Категории","categories"],["Товары","products"],["Телефоны","phones"],["Email","emails"],["Сайт","website"],["Цена","price_text"],
+    ["Мин. заказ","moq_text"],["Документы","certificates_text"],["Доставка","delivery_text"],["Регион работы","delivery_scope"],
+    ["Оценка","score"],["Статус работы","stage"],["Заметка","note"],["Источник","source_url"]];
+  const cell = v => '"' + String(Array.isArray(v) ? v.join("; ") : (v ?? "")).replace(/"/g,'""') + '"';
+  const list = sorted(state.data.filter(matches));
+  const csv = "﻿" + [cols.map(c=>cell(c[0])).join(";"), ...list.map(s => cols.map(([,k]) => cell(k==="stage" ? STAGES[s.stage] : s[k])).join(";"))].join("\r\n");
+  const tcell = v => String(Array.isArray(v) ? v.join("; ") : (v ?? "")).replace(/[\t\r\n]+/g," ");
+  window._tsv = [cols.map(c=>c[0]).join("\t"), ...list.map(s => cols.map(([,k]) => tcell(k==="stage" ? STAGES[s.stage] : s[k])).join("\t"))].join("\n");
+  window._csv = csv;
+  openModal(`<h2>Экспорт ${list.length} поставщиков</h2>
+    <p class="src">Выгружаются поставщики с учётом текущих фильтров, вместе с вашими статусами и заметками. Разделитель — точка с запятой, файл открывается в Excel.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="saveCsv(this)">Скачать CSV</button>
+    <button class="btn" onclick="copyCsv(this)">Скопировать таблицу (вставить в Excel)</button></div>`);
+}
+async function saveCsv(btn){
+  // В опубликованном артефакте файл отдаётся через capability downloads, локально — обычной ссылкой
+  let dl = null;
+  try{ if(window.claude?.use) dl = await window.claude.use("downloads"); }catch(e){}
+  if(dl){
+    try{ await dl.save({filename:"postavshchiki.csv", data:window._csv}); btn.textContent = "Сохранено"; }
+    catch(e){ btn.textContent = "Сохранение отменено"; }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([window._csv], {type:"text/csv;charset=utf-8"}));
+  a.download = "postavshchiki.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+async function copyCsv(btn){
+  try{ await navigator.clipboard.writeText(window._tsv); btn.textContent = "Скопировано"; }
+  catch(e){ btn.textContent = "Браузер запретил копирование"; }
+}
+
+async function startLive(){
+  const category = $("q").value.trim() || $("cat").value;
+  if(!category){ alertBox("Введите, что ищем (например «мука» или «упаковка дой-пак»), и при необходимости выберите регион."); return; }
+  const city = Object.entries(REGION_OF).find(([,r]) => r === $("region").value)?.[0] || "";
+  $("liveBtn").disabled = true; $("log").style.display = "block"; $("log").textContent = "Запускаю…\n";
+  const {job_id} = await (await fetch("api/search", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({category, city})})).json();
+  const poll = async () => {
+    const j = await (await fetch(`api/jobs/${job_id}`)).json();
+    $("log").textContent = j.log.join("\n"); $("log").scrollTop = 1e6;
+    if(j.status === "running"){ setTimeout(poll, 1500); return; }
+    $("liveBtn").disabled = false;
+    state.data = (await (await fetch("api/suppliers")).json()).suppliers;
+    fillSelects(); render();
+  };
+  poll();
+}
+
+["q","cat","region","sort","fDeliver","fPrice","fMoq","fDocs","fDead","fMine"].forEach(id => $(id).addEventListener("input", render));
+load();
+</script>
+</body>
+</html>

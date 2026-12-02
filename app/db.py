@@ -1,0 +1,104 @@
+"""SQLite-хранилище: поставщики (JSON), рабочий статус и заметки закупщика, задачи поиска."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from . import scoring
+
+DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).resolve().parent.parent / "data.sqlite3"))
+SEED_PATH = Path(__file__).resolve().parent.parent / "static" / "data" / "suppliers.json"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS suppliers (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at REAL);
+CREATE TABLE IF NOT EXISTS notes (
+    supplier_id TEXT PRIMARY KEY, stage TEXT DEFAULT 'new', note TEXT DEFAULT '', updated_at REAL
+);
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT, city TEXT, status TEXT,
+    log TEXT DEFAULT '[]', found INTEGER DEFAULT 0, created_at REAL
+);
+"""
+
+
+@contextmanager
+def conn():
+    c = sqlite3.connect(DB_PATH)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
+
+
+def init(seed: bool = True) -> None:
+    with conn() as c:
+        c.executescript(SCHEMA)
+        empty = c.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0
+    if seed and empty and SEED_PATH.exists():
+        upsert_many(json.loads(SEED_PATH.read_text("utf-8"))["suppliers"])
+
+
+def upsert_many(items: list[dict]) -> None:
+    with conn() as c:
+        for s in items:
+            s = scoring.apply(s)
+            c.execute(
+                "INSERT INTO suppliers(id, data, updated_at) VALUES(?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                (s["id"], json.dumps(s, ensure_ascii=False), time.time()),
+            )
+
+
+def list_suppliers() -> list[dict]:
+    with conn() as c:
+        rows = c.execute(
+            "SELECT s.data, n.stage, n.note FROM suppliers s LEFT JOIN notes n ON n.supplier_id = s.id"
+        ).fetchall()
+    out = []
+    for r in rows:
+        d = json.loads(r["data"])
+        d["stage"], d["note"] = r["stage"] or "new", r["note"] or ""
+        out.append(d)
+    return out
+
+
+def save_note(supplier_id: str, stage: str, note: str) -> None:
+    with conn() as c:
+        c.execute(
+            "INSERT INTO notes(supplier_id, stage, note, updated_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(supplier_id) DO UPDATE SET stage=excluded.stage, note=excluded.note, updated_at=excluded.updated_at",
+            (supplier_id, stage, note, time.time()),
+        )
+
+
+def create_job(category: str, city: str) -> int:
+    with conn() as c:
+        cur = c.execute("INSERT INTO jobs(category, city, status, created_at) VALUES(?,?,?,?)",
+                        (category, city, "running", time.time()))
+        return cur.lastrowid
+
+
+def update_job(job_id: int, status: str | None = None, message: str | None = None, found: int | None = None):
+    with conn() as c:
+        row = c.execute("SELECT log FROM jobs WHERE id=?", (job_id,)).fetchone()
+        log = json.loads(row["log"]) if row else []
+        if message:
+            log.append(message)
+        c.execute("UPDATE jobs SET status=COALESCE(?, status), log=?, found=COALESCE(?, found) WHERE id=?",
+                  (status, json.dumps(log, ensure_ascii=False), found, job_id))
+
+
+def get_job(job_id: int) -> dict | None:
+    with conn() as c:
+        row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    d["log"] = json.loads(d["log"])
+    return d
