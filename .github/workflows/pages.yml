@@ -1,7 +1,8 @@
-# Тесты на Python 3.8 и 3.12, затем публикация демо-версии (dist/index.html) на GitHub Pages
+# Тесты на Python 3.8 и 3.12, затем публикация демо-версии в ветку gh-pages
+# (GitHub Pages: Settings → Pages → Source: Deploy from a branch → gh-pages / root)
 name: pages
 on: { push: { branches: [main] }, workflow_dispatch: {} }
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { contents: write }
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,7 +20,6 @@ jobs:
   deploy:
     needs: test
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -27,7 +27,13 @@ jobs:
           uv venv -p 3.12 .venv
           uv pip install -p .venv -r requirements.txt
           .venv/bin/python scripts/build_static.py
-      - uses: actions/upload-pages-artifact@v4
-        with: { path: dist }
-      - id: d
-        uses: actions/deploy-pages@v4
+      # Публикуем папку dist отдельной веткой — без API артефактов
+      - run: |
+          cd dist
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Демо из ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages

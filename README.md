@@ -99,7 +99,7 @@ API: `GET /api/suppliers`, `POST /api/search {category, city}` → `GET /api/job
 
 ### Деплой
 * **Демо https://kirill2448.github.io/food-suppliers/  (статика):** `python scripts/build_static.py` собирает `dist/index.html` со встроенными данными.
-  GitHub Actions (`.github/workflows/pages.yml`) прогоняет тесты и публикует его на GitHub Pages.
+  GitHub Actions (`.github/workflows/pages.yml`) прогоняет тесты и публикует его в ветку `gh-pages` (GitHub Pages).
 * **Полная версия с парсером:** `Dockerfile` + `render.yaml` для бесплатного Render.com (New → Blueprint),
   либо `docker build -t suppliers . && docker run -p 8000:8000 suppliers`.
 
