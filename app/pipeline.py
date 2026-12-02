@@ -176,9 +176,13 @@ async def run(category: str, city: str = "", max_links: int = 12,
             if not html:
                 continue
             d = website.parse_site(html, url)
+            if d["is_media"]:
+                progress(f"Пропущен (СМИ / портал, не поставщик): {url}")
+                continue
             s = website.merge({"id": f"web-{urlparse(url).netloc}", "source_url": url, "status": "unknown",
-                               "categories": [], "products": [], "warnings": [], "city": "",
-                               "price_text": "", "has_documents": False}, d)
+                               "categories": [], "products": [d["title"]] if d["title"] else [],
+                               "warnings": ["Найден через поисковик: данные только с сайта, без реквизитов каталога"],
+                               "city": "", "price_text": "", "has_documents": False}, d)
             s = await enrich_from_site(fetcher, s)
             if s.get("phones") or s.get("emails"):
                 results.append(s)

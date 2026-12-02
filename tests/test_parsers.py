@@ -180,3 +180,27 @@ def test_db_migrates_old_query_categories(tmp_path, monkeypatch):
     db.init(seed=False)
     s = db.list_suppliers()[0]
     assert s["categories"] == ["Мука и крупы"] and s["found_by"] == ["гречка"]
+
+
+def test_classifier_edge_cases_from_real_data():
+    from app import categories
+    assert categories.classify(["Гречка зеленая непропаренная"]) == ["Мука и крупы"]
+    assert categories.classify(["Гречка с говядиной"], name="Лавка Соколова") == ["Мука и крупы", "Мясо и птица"]
+    assert categories.classify(["Рисовая мука"]) == ["Мука и крупы"]
+    assert categories.classify(["Сок яблочный, 1 л"]) == ["Напитки"]
+    assert categories.classify(["Укроп, петрушка — зелень свежая"]) == ["Овощи, фрукты, сухофрукты"]
+
+
+def test_city_with_hyphen_and_two_words():
+    for city in ["Санкт-Петербург", "Ростов-на-Дону", "Нижний Новгород", "Москва"]:
+        html = f"<html><body><h1>Товар</h1><div>от производителя, г.{city}</div></body></html>"
+        assert productcenter.parse_card(html, "https://productcenter.ru/products/1/x")["city"] == city
+
+
+def test_site_name_and_media_filter():
+    shop = website.parse_site("<html><head><title>Купить гречку оптом от производителя</title></head></html>",
+                              "https://www.grechka-opt.ru/")
+    assert shop["name"] == "grechka-opt.ru" and shop["title"].startswith("Купить гречку") and not shop["is_media"]
+    media = website.parse_site("<html><head><title>Все о рынке зерна, муки, крупы в России</title></head></html>",
+                               "https://zerno-news.ru/")
+    assert media["is_media"]

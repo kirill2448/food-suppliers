@@ -146,7 +146,8 @@ def parse_card(html: str, url: str) -> dict:
     company = company_title(text)
 
     fields = {k: _field(text, v) for k, v in LABELS.items()}
-    city_m = re.search(r"\bг\.\s?([А-ЯЁ][а-яё\-]+(?:[ \-][А-ЯЁ][а-яё]+)?)", text)
+    # «г.Москва», «г.Санкт-Петербург», «г.Ростов-на-Дону», «г.Нижний Новгород»
+    city_m = re.search(r"\bг\.\s?([А-ЯЁ][а-яё]+(?:-[а-яё]+)*(?:-[А-ЯЁ][а-яё]+)?(?: [А-ЯЁ][а-яё]+)?)", text)
     moq = extract.find_moq(text)
     price, unit = extract.find_price(text)
     liquidation = extract.find_liquidation(text)

@@ -13,6 +13,9 @@ from bs4 import BeautifulSoup
 
 from . import extract
 
+# Новостные и справочные порталы — не поставщики
+MEDIA_RE = re.compile(r"новост|журнал|статьи|все о рынке|аналитик|рейтинг|топ-\d|обзор|форум|википед|справочник|агрегатор|news|blog", re.I)
+
 EXTRA_PAGE_HINTS = ("контакт", "contact", "доставк", "delivery", "оплат", "сертификат", "о компании", "about")
 
 
@@ -22,7 +25,10 @@ def parse_site(html: str, url: str) -> dict:
         tag.decompose()
     title = soup.title.get_text(" ").strip() if soup.title else ""
     og = soup.find("meta", attrs={"property": "og:site_name"})
-    name = (og.get("content") if og else "") or re.split(r"\s[|—–-]\s", title)[0]
+    # Заголовок страницы — это реклама («Купить гречку оптом…»), а не название компании:
+    # берём og:site_name, иначе домен; заголовок идёт в описание товаров
+    host = urlparse(url).netloc.removeprefix("www.")
+    name = (og.get("content", "").strip() if og else "") or host
     text = "\n".join(l.strip() for l in soup.get_text("\n").splitlines() if l.strip())
 
     # tel:/mailto: ссылки надёжнее текста
@@ -47,6 +53,8 @@ def parse_site(html: str, url: str) -> dict:
         "delivery": extract.find_delivery(text),
         "liquidation": extract.find_liquidation(text),
         "description": extract.clean_space(text[:400]),
+        "title": extract.clean_space(title)[:140],
+        "is_media": bool(MEDIA_RE.search(title + " " + host)),
     }
 
 
