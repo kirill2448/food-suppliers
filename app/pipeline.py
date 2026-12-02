@@ -22,6 +22,7 @@ HEADERS = {
     "Accept-Language": "ru-RU,ru;q=0.9",
 }
 REQUEST_DELAY = 0.7  # вежливая пауза между запросами к одному сайту, сек
+RETRIES = 1          # повтор при таймауте, 429 и 5xx
 
 
 class Fetcher:
@@ -58,14 +59,19 @@ class Fetcher:
         if self._lock is None:
             self._lock = asyncio.Semaphore(4)
         async with self._lock:
-            try:
-                r = await self.client.get(url)
-                await asyncio.sleep(REQUEST_DELAY)
-                if r.status_code == 200 and "text/html" in r.headers.get("content-type", "text/html"):
-                    return r.text
-                log.info("skip %s: HTTP %s", url, r.status_code)
-            except httpx.HTTPError as e:
-                log.info("fail %s: %s", url, e)
+            for attempt in range(RETRIES + 1):
+                try:
+                    r = await self.client.get(url)
+                    await asyncio.sleep(REQUEST_DELAY)
+                    if r.status_code == 200 and "text/html" in r.headers.get("content-type", "text/html"):
+                        return r.text
+                    if r.status_code not in (429, 500, 502, 503, 504):
+                        log.info("skip %s: HTTP %s", url, r.status_code)
+                        return None
+                    log.info("retry %s: HTTP %s", url, r.status_code)
+                except httpx.HTTPError as e:
+                    log.info("fail %s (попытка %d): %s", url, attempt + 1, e)
+                await asyncio.sleep(REQUEST_DELAY * (attempt + 2))  # пауза растёт с каждой попыткой
         return None
 
     async def close(self):

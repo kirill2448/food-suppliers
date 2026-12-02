@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import csv
+import logging
+import os
 import io
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,6 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import categories, db, pipeline
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 STAGES = {"new", "contacted", "waiting", "selected", "rejected"}

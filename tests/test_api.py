@@ -52,3 +52,19 @@ def test_job_remembers_its_results(client, monkeypatch):
     job = client.get(f"/api/jobs/{job_id}").json()
     assert job["result_ids"] == ["pc-prod-1"]
     assert client.get("/api/jobs").json()["jobs"][0]["id"] == job_id
+
+
+def test_fetcher_retries_transient_errors():
+    import asyncio
+    import httpx
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(503) if calls["n"] < 3 else httpx.Response(200, text="<html>ok</html>",
+                                                                             headers={"content-type": "text/html"})
+    pipeline.REQUEST_DELAY = 0
+    f = pipeline.Fetcher(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    assert asyncio.run(f.get("https://example.ru/")) == "<html>ok</html>"
