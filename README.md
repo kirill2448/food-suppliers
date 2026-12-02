@@ -98,7 +98,7 @@ API: `GET /api/suppliers`, `POST /api/search {category, city}` → `GET /api/job
 `PUT /api/suppliers/{id}/note`, `GET /api/export.csv`. Документация: `/docs`.
 
 ### Деплой
-* **Демо (статика):** `python scripts/build_static.py` собирает `dist/index.html` со встроенными данными.
+* **Демо https://kirill2448.github.io/food-suppliers/  (статика):** `python scripts/build_static.py` собирает `dist/index.html` со встроенными данными.
   GitHub Actions (`.github/workflows/pages.yml`) прогоняет тесты и публикует его на GitHub Pages.
 * **Полная версия с парсером:** `Dockerfile` + `render.yaml` для бесплатного Render.com (New → Blueprint),
   либо `docker build -t suppliers . && docker run -p 8000:8000 suppliers`.
@@ -118,7 +118,7 @@ app/
     search.py        поисковая выдача, отсев агрегаторов и маркетплейсов
 static/index.html    интерфейс (работает и с API, и автономно на встроенных данных)
 static/data/         собранный набор поставщиков
-tests/               11 тестов: экстракторы, реальная структура карточки, весь конвейер на подменённой сети, слияние по ИНН
+tests/               30 тестов: экстракторы, реальная структура карточки, весь конвейер на подменённой сети, слияние по ИНН
 ```
 
 ## Стек
