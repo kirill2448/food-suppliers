@@ -175,13 +175,16 @@ async function load(){
     const r = await fetch("api/health", {cache:"no-store"});
     if(r.ok && (await r.json()).mode === "api") state.api = true;
   }catch(e){}
+  let payload = {suppliers: []};
   if(state.api){
-    state.data = (await (await fetch("api/suppliers")).json()).suppliers;
+    payload = await (await fetch("api/suppliers")).json();
   }else if(window.SEED){
-    state.data = window.SEED.suppliers;
+    payload = window.SEED;
   }else{
-    try{ state.data = (await (await fetch("data/suppliers.json")).json()).suppliers; }catch(e){ state.data = []; }
+    try{ payload = await (await fetch("data/suppliers.json")).json(); }catch(e){}
   }
+  state.data = payload.suppliers || [];
+  state.categories = payload.categories || [];
   const local = store.get();
   state.data.forEach(s => {
     if(!state.api){ s.stage = local[s.id]?.stage || "new"; s.note = local[s.id]?.note || ""; }
@@ -198,8 +201,10 @@ async function load(){
 
 function fillSelects(){
   const keep = [$("cat").value, $("region").value];
-  const cats = [...new Set(state.data.flatMap(s => s.categories||[]))].sort();
-  $("cat").innerHTML = '<option value="">Все категории</option>' + cats.map(c=>`<option>${esc(c)}</option>`).join("");
+  // Только справочные категории (в порядке справочника) и только непустые — запросы сюда не попадают
+  const count = c => state.data.filter(s => (s.categories||[]).includes(c)).length;
+  const cats = (state.categories.length ? state.categories : [...new Set(state.data.flatMap(s => s.categories||[]))]).filter(count);
+  $("cat").innerHTML = '<option value="">Все категории</option>' + cats.map(c=>`<option value="${esc(c)}">${esc(c)} (${count(c)})</option>`).join("");
   const regs = [...new Set(state.data.map(s => s.region).filter(Boolean))].sort();
   $("region").innerHTML = '<option value="">Любой</option>' + regs.map(r=>`<option>${esc(r)}</option>`).join("");
   $("cat").value = keep[0]; $("region").value = keep[1];
@@ -291,7 +296,7 @@ function card(s){
       <div class="spacer"></div>
       ${!dead ? `<button class="btn sm" onclick="openRequest('${esc(s.id)}')">Запросить КП</button>`:""}
       <textarea placeholder="Заметка: договорённости, цены из КП, впечатления…" onchange="setNote('${esc(s.id)}', this.value)">${esc(s.note)}</textarea>
-      <div class="src">Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
+      <div class="src">${(s.found_by||[]).length ? `Найден по запросу: ${esc(s.found_by.join(", "))} · ` : ""}Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
     </div>
   </article>`;
 }

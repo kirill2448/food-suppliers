@@ -9,7 +9,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from . import scoring
+from . import categories, scoring
 from .parsers import productcenter, search, website
 
 log = logging.getLogger("pipeline")
@@ -185,8 +185,7 @@ async def run(category: str, city: str = "", max_links: int = 12,
                 progress(f"Сайт: {s.get('name') or url}")
 
         for s in results:
-            if category and category not in s["categories"]:
-                s["categories"].append(category)
+            s.update(categories.normalize(s, query=category))
             if city and not s.get("city"):
                 s["city"] = city
             if s.get("inn") and s.get("status") == "unknown":

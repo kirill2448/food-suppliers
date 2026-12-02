@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, pipeline
+from . import categories, db, pipeline
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 STAGES = {"new", "contacted", "waiting", "selected", "rejected"}
@@ -46,7 +46,7 @@ def health():
 
 @app.get("/api/suppliers")
 def suppliers():
-    return {"suppliers": db.list_suppliers()}
+    return {"suppliers": db.list_suppliers(), "categories": categories.ALL}
 
 
 @app.put("/api/suppliers/{supplier_id}/note")

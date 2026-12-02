@@ -8,7 +8,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import scoring
+from . import categories, scoring
 
 DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).resolve().parent.parent / "data.sqlite3"))
 SEED_PATH = Path(__file__).resolve().parent.parent / "static" / "data" / "suppliers.json"
@@ -42,6 +42,17 @@ def init(seed: bool = True) -> None:
         empty = c.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0
     if seed and empty and SEED_PATH.exists():
         upsert_many(json.loads(SEED_PATH.read_text("utf-8"))["suppliers"])
+    _migrate_categories()
+
+
+def _migrate_categories() -> None:
+    """Старые версии записывали текст запроса («гречка») в категории — переводим в справочник."""
+    with conn() as c:
+        for row in c.execute("SELECT id, data FROM suppliers").fetchall():
+            d = json.loads(row["data"])
+            if any(cat not in categories.ALL for cat in d.get("categories") or []) or not d.get("categories"):
+                d = categories.normalize(d)
+                c.execute("UPDATE suppliers SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), row["id"]))
 
 
 def upsert_many(items: list[dict]) -> None:
@@ -53,7 +64,7 @@ def upsert_many(items: list[dict]) -> None:
                                 (s["inn"], s["id"])).fetchone()
                 if row:
                     s = {**s, "id": row["id"]}
-            s = scoring.apply(s)
+            s = scoring.apply(categories.normalize(s))
             c.execute(
                 "INSERT INTO suppliers(id, data, updated_at) VALUES(?,?,?) "
                 "ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",

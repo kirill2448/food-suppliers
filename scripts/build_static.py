@@ -8,12 +8,13 @@ from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import scoring  # noqa: E402
+from app import categories, scoring  # noqa: E402
 
 TODAY = date(2026, 12, 2)  # дата сбора — чтобы «возраст компании» не плыл
 data_path = ROOT / "static" / "data" / "suppliers.json"
 data = json.loads(data_path.read_text("utf-8"))
-data["suppliers"] = [scoring.apply(s, TODAY) for s in data["suppliers"]]
+data["categories"] = categories.ALL
+data["suppliers"] = [scoring.apply(categories.normalize(s), TODAY) for s in data["suppliers"]]
 data_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
 
 html = (ROOT / "static" / "index.html").read_text("utf-8")

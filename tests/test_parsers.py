@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import date
 from pathlib import Path
 
@@ -127,7 +128,7 @@ def test_pipeline_end_to_end_offline():
     assert "5410067456" not in by_inn         # карточка закрыта в robots.txt — не скачиваем
     web = by_inn["7701234567"]                # найден через поисковик, ИНН — со страницы контактов
     assert web["has_documents"] and web["moq_kg"] == 1000
-    assert all("Мука" in s["categories"] for s in out)
+    assert all(s["categories"] == ["Мука и крупы"] and s["found_by"] == ["Мука"] for s in out)
     assert len(out) == 2
 
 
@@ -151,3 +152,31 @@ def test_real_client_headers_are_valid():
     req = f.client.build_request("GET", "https://productcenter.ru/search/?q=паприка")
     assert req.headers["user-agent"].startswith("Mozilla/5.0")
     asyncio.run(f.close())
+
+
+def test_query_never_becomes_category():
+    from app import categories
+    s = categories.normalize({"categories": ["гречка"], "products": ["Гречиха, мешки 20 кг"], "name": "X"})
+    assert s["categories"] == ["Мука и крупы"] and s["found_by"] == ["гречка"]
+    assert categories.classify(["Сладкий чили для курицы"]) == ["Специи и приправы"]
+    assert categories.classify(["Упаковка для муки"]) == ["Упаковка и одноразовая посуда"]
+    assert categories.classify(["Пищевое сырьё"], query="крупа") == ["Мука и крупы"]
+
+
+def test_seed_categories_are_from_taxonomy():
+    import json
+    from app import categories
+    data = json.loads((FX.parent.parent / "static" / "data" / "suppliers.json").read_text("utf-8"))
+    assert all(c in categories.ALL for s in data["suppliers"] for c in s["categories"])
+
+
+def test_db_migrates_old_query_categories(tmp_path, monkeypatch):
+    from app import db
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.sqlite3")
+    db.init(seed=False)
+    with db.conn() as c:  # запись в старом формате, как её сохраняла прошлая версия
+        c.execute("INSERT INTO suppliers(id, data) VALUES(?, ?)", ("old", json.dumps(
+            {"id": "old", "name": "Сибирское поле", "categories": ["гречка"], "products": ["Гречиха"]})))
+    db.init(seed=False)
+    s = db.list_suppliers()[0]
+    assert s["categories"] == ["Мука и крупы"] and s["found_by"] == ["гречка"]
