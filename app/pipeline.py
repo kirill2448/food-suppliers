@@ -5,6 +5,7 @@ import asyncio
 import logging
 from typing import Callable, Optional
 from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
 
 import httpx
 
@@ -14,18 +15,43 @@ from .parsers import productcenter, search, website
 log = logging.getLogger("pipeline")
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; FoodSupplierFinder/1.0; +https://github.com/)",
+    "User-Agent": "Mozilla/5.0 (compatible; FoodSupplierFinder/1.0; прототип для поиска поставщиков)",
     "Accept-Language": "ru-RU,ru;q=0.9",
 }
 REQUEST_DELAY = 0.7  # вежливая пауза между запросами к одному сайту, сек
 
 
 class Fetcher:
-    def __init__(self, client: Optional[httpx.AsyncClient] = None):
+    """HTTP-клиент с вежливостью: честный User-Agent, robots.txt, пауза, ≤4 параллельных запроса."""
+
+    def __init__(self, client: Optional[httpx.AsyncClient] = None, respect_robots: bool = True):
         self.client = client or httpx.AsyncClient(headers=HEADERS, timeout=15, follow_redirects=True)
         self._lock = asyncio.Semaphore(4)
+        self.respect_robots = respect_robots
+        self._robots: dict[str, Optional[RobotFileParser]] = {}
+
+    async def allowed(self, url: str) -> bool:
+        if not self.respect_robots:
+            return True
+        host = urlparse(url)
+        key = f"{host.scheme}://{host.netloc}"
+        if key not in self._robots:
+            rp = None
+            try:
+                r = await self.client.get(key + "/robots.txt")
+                if r.status_code == 200:
+                    rp = RobotFileParser()
+                    rp.parse(r.text.splitlines())
+            except httpx.HTTPError:
+                pass
+            self._robots[key] = rp  # нет robots.txt — ограничений нет
+        rp = self._robots[key]
+        return rp is None or rp.can_fetch(HEADERS["User-Agent"], url)
 
     async def get(self, url: str) -> Optional[str]:
+        if not await self.allowed(url):
+            log.info("robots.txt запрещает %s", url)
+            return None
         async with self._lock:
             try:
                 r = await self.client.get(url)
@@ -53,7 +79,10 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
     queries = [f"{category} {city}".strip(), category] if city else [category]
     for q in queries:
         html = await fetcher.get(productcenter.search_url(q))
-        found = productcenter.parse_catalog(html or "")
+        if html is None:
+            progress(f"Каталог ProductCenter недоступен (поиск «{q}») — нет ответа или запрет robots.txt")
+            continue
+        found = productcenter.parse_catalog(html)
         progress(f"Каталог ProductCenter, поиск «{q}»: {len(found)} карточек")
         cards += found
 

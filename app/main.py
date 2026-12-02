@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import io
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
@@ -18,12 +19,13 @@ from . import db, pipeline
 STATIC = Path(__file__).resolve().parent.parent / "static"
 STAGES = {"new", "contacted", "waiting", "selected", "rejected"}
 
-app = FastAPI(title="Поиск поставщиков продуктов питания", version="1.0")
-
-
-@app.on_event("startup")
-def _startup() -> None:
+@asynccontextmanager
+async def lifespan(_: FastAPI):
     db.init(seed=True)
+    yield
+
+
+app = FastAPI(title="Поиск поставщиков продуктов питания", version="1.0", lifespan=lifespan)
 
 
 class SearchRequest(BaseModel):

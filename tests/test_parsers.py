@@ -104,6 +104,7 @@ def test_pipeline_end_to_end_offline():
         "https://productcenter.ru/producers/28026/mukomoloff": read("pc_card.html"),
         "https://html.duckduckgo.com/html/": read("ddg.html"),
         "https://productcenter.ru/search/": read("pc_catalog.html"),
+        "https://productcenter.ru/robots.txt": "User-agent: *\nDisallow: /cp/\nDisallow: /products/95388/\n",
         "https://flour-opt.example-mill.ru": read("site.html"),
         "https://flour-opt.example-mill.ru/contacts": read("site_contacts.html"),
         "https://flour-opt.example-mill.ru/dostavka": read("site_contacts.html"),
@@ -115,18 +116,19 @@ def test_pipeline_end_to_end_offline():
             url = url.split("?")[0]
         url = url.rstrip("/")
         body = {k.rstrip("/"): v for k, v in routes.items()}.get(url)
-        return httpx.Response(200, text=body, headers={"content-type": "text/html"}) if body else httpx.Response(404)
+        ctype = "text/plain" if url.endswith("robots.txt") else "text/html"
+        return httpx.Response(200, text=body, headers={"content-type": ctype}) if body else httpx.Response(404)
 
     pipeline.REQUEST_DELAY = 0
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     out = asyncio.run(pipeline.run("Мука", "Москва", fetcher=pipeline.Fetcher(client)))
     by_inn = {s.get("inn"): s for s in out}
     assert "501209247365" in by_inn          # карточки-дубли одного ИП склеены
-    assert by_inn["5410067456"]["status"] == "liquidated"
+    assert "5410067456" not in by_inn         # карточка закрыта в robots.txt — не скачиваем
     web = by_inn["7701234567"]                # найден через поисковик, ИНН — со страницы контактов
     assert web["has_documents"] and web["moq_kg"] == 1000
     assert all("Мука" in s["categories"] for s in out)
-    assert len(out) == 3
+    assert len(out) == 2
 
 
 def test_db_merges_same_inn(tmp_path, monkeypatch):
