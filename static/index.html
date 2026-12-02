@@ -131,6 +131,7 @@ pre.mail{white-space:pre-wrap;background:#f6f5f1;border-radius:10px;padding:12px
       <label><input type="checkbox" id="fPrice"> есть цена</label>
       <label><input type="checkbox" id="fMoq"> указан мин. заказ</label>
       <label><input type="checkbox" id="fDocs"> есть документы / ГОСТ</label>
+      <label><input type="checkbox" id="fShip"> доставляет в другие регионы</label>
       <label><input type="checkbox" id="fDead" checked> скрыть ликвидированные</label>
       <label><input type="checkbox" id="fMine"> только в работе (есть статус/заметка)</label>
     </div>
@@ -222,6 +223,7 @@ function matches(s){
   if($("fPrice").checked && s.price_from == null) return false;
   if($("fMoq").checked && !hasMoq(s)) return false;
   if($("fDocs").checked && !s.has_documents) return false;
+  if($("fShip").checked && !/росси|снг|экспорт/i.test(s.delivery_scope||"")) return false;
   if($("fDead").checked && s.status === "liquidated") return false;
   if($("fMine").checked && s.stage === "new" && !s.note) return false;
   if(state.onlyIds && !state.onlyIds.has(s.id)) return false;
@@ -517,7 +519,7 @@ async function startLive(){
   poll();
 }
 
-["q","cat","region","sort","fDeliver","fPrice","fMoq","fDocs","fDead","fMine"].forEach(id => $(id).addEventListener("input", render));
+["q","cat","region","sort","fDeliver","fPrice","fMoq","fDocs","fShip","fDead","fMine"].forEach(id => $(id).addEventListener("input", render));
 load();
 </script>
 </body>

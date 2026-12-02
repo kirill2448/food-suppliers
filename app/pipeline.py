@@ -91,7 +91,7 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
     if cat_url and city:
         html = await fetcher.get(cat_url)
         found = productcenter.parse_catalog(html or "")
-        progress(f"Рубрика каталога по региону «{city}»: {len(found)} карточек")
+        progress(f"Рубрика каталога по региону «{city}»: {plural(len(found), 'карточка', 'карточки', 'карточек')}")
         cards += found
 
     queries = [f"{category} {city}".strip(), category] if city else [category]
@@ -101,7 +101,7 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
             progress(f"Каталог ProductCenter недоступен (поиск «{q}») — нет ответа или запрет robots.txt")
             continue
         found = productcenter.parse_catalog(html)
-        progress(f"Каталог ProductCenter, поиск «{q}»: {len(found)} карточек")
+        progress(f"Каталог ProductCenter, поиск «{q}»: {plural(len(found), 'карточка', 'карточки', 'карточек')}")
         cards += found
 
 
@@ -118,7 +118,8 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
                 sites.append(f"{urlparse(url).scheme}://{urlparse(url).netloc}")
 
     cards = productcenter.prefer_products(list(dict.fromkeys(cards)))
-    return cards[:max_links], list(dict.fromkeys(sites))[: max(3, max_links // 2)]
+    # запас карточек: часть отсеется как нерелевантная или окажется повтором той же компании
+    return cards[: max_links * 3], list(dict.fromkeys(sites))[: max(3, max_links // 2)]
 
 
 async def enrich_from_site(fetcher: Fetcher, supplier: dict) -> dict:
@@ -145,6 +146,12 @@ async def enrich_from_site(fetcher: Fetcher, supplier: dict) -> dict:
     return website.merge(supplier, data)
 
 
+def plural(n: int, one: str, few: str, many: str) -> str:
+    k = n % 100
+    word = many if 11 <= k <= 14 else one if n % 10 == 1 else few if 2 <= n % 10 <= 4 else many
+    return f"{n} {word}"
+
+
 def query_stems(query: str) -> list[str]:
     words = [w for w in re.findall(r"[а-яёa-z0-9\-]+", query.lower().replace("ё", "е")) if len(w) > 2]
     return [w[: max(4, len(w) - 2)] if len(w) > 5 else w for w in words]
@@ -160,9 +167,12 @@ def is_relevant(s: dict, query: str) -> bool:
     hits = sum(1 for st in stems if st in hay)
     if hits < (len(stems) + 1) // 2:
         return False
-    # по категории проверяем товар и название, а не всё описание (там бывает «для молочной промышленности»)
-    goods = " ".join([s.get("name", ""), " ".join(s.get("products", []))])
-    return categories.fits_query(goods if s.get("products") else hay, query)
+    # по категории проверяем название товара (а если его нет — название компании и описание),
+    # а не всё описание целиком: там бывает «для молочной промышленности»
+    products = s.get("products") or []
+    if products:
+        return any(categories.fits_query(p, query) for p in products)
+    return categories.fits_query(" ".join([s.get("name", ""), s.get("description", "")]), query)
 
 
 def company_key(s: dict) -> str:
@@ -199,7 +209,7 @@ async def run(category: str, city: str = "", max_links: int = 12,
     try:
         progress(f"Ищу источники: «{category}» {city}".strip())
         cards, sites = await discover(fetcher, category, city, max_links, progress)
-        progress(f"Найдено карточек каталога: {len(cards)}, сайтов: {len(sites)}")
+        progress(f"Кандидатов: карточек каталога {len(cards)}, сайтов {len(sites)}")
         if not cards and not sites:
             progress("Источники не ответили или ничего не нашли: проверьте доступ сервера в интернет "
                      "и попробуйте более общий запрос (например, «мука» вместо «мука в/с 50 кг»)")
@@ -208,9 +218,9 @@ async def run(category: str, city: str = "", max_links: int = 12,
         seen: set[str] = set()
         fetched = skipped_irrelevant = 0
         # Каталог часто выдаёт несколько товаров одной компании подряд: считаем лимит по компаниям,
-        # а не по карточкам, и не тратим запросы на повторы (но не больше 2×лимита загрузок)
+        # а не по карточкам, и не тратим запросы на повторы (но не больше 3×лимита загрузок)
         for url in cards:
-            if len(seen) >= max_links or fetched >= max_links * 2:
+            if len(seen) >= max_links or fetched >= max_links * 3:
                 break
             html = await fetcher.get(url)
             fetched += 1
@@ -241,7 +251,11 @@ async def run(category: str, city: str = "", max_links: int = 12,
             if d["is_media"]:
                 progress(f"Пропущен (СМИ / портал, не поставщик): {url}")
                 continue
-            s = website.merge({"id": f"web-{urlparse(url).netloc}", "source_url": url, "status": "unknown",
+            if not is_relevant({"name": d["name"], "products": [d["title"]] if d["title"] else [],
+                                "description": d["description"]}, category):
+                progress(f"Пропущен (не по запросу): {url}")
+                continue
+            s = website.merge({"id": f"web-{urlparse(url).netloc}", "found_via": "web", "source_url": url, "status": "unknown",
                                "categories": [], "products": [d["title"]] if d["title"] else [],
                                "warnings": ["Найден через поисковик: данные только с сайта, без реквизитов каталога"],
                                "city": "", "price_text": "", "has_documents": False}, d)
@@ -262,7 +276,9 @@ async def run(category: str, city: str = "", max_links: int = 12,
                 s["status"] = "active"
             s["warnings"] = list(dict.fromkeys(s.get("warnings", [])))
         out = [scoring.apply(s) for s in dedupe(results)]
-        progress(f"Готово: {len(out)} поставщиков")
+        progress(f"Готово: {plural(len(out), 'поставщик', 'поставщика', 'поставщиков')}"
+                 + ("" if out else ". По этому запросу в открытых источниках ничего не нашлось — попробуйте "
+                    "более общую формулировку или другой регион"))
         return out
     finally:
         if own:

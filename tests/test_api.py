@@ -68,3 +68,21 @@ def test_fetcher_retries_transient_errors():
     pipeline.REQUEST_DELAY = 0
     f = pipeline.Fetcher(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     assert asyncio.run(f.get("https://example.ru/")) == "<html>ok</html>"
+
+
+def test_site_result_merges_into_catalog_card(client):
+    n = len(client.get("/api/suppliers").json()["suppliers"])
+    db.upsert_many([{"id": "web-mukomoloff.ru", "name": "mukomoloff.ru", "website": "https://mukomoloff.ru",
+                     "phones": [], "emails": ["x@mukomoloff.ru"], "found_by": ["мука"]}])
+    rows = {s["id"]: s for s in client.get("/api/suppliers").json()["suppliers"]}
+    assert len(rows) == n and rows["pc-28026"]["name"] == "Мукомолофф" and "мука" in rows["pc-28026"]["found_by"]
+
+
+def test_query_sanitizing(client):
+    assert client.post("/api/search", json={"category": "   "}).status_code == 422
+    assert client.post("/api/search", json={"category": "<b></b> & %"}).status_code == 422
+    from app.main import _clean
+    assert _clean('мука <script>alert(1)</script> & "в/с"') == "мука alert 1 в/с"
+    assert pipeline.plural(1, "карточка", "карточки", "карточек") == "1 карточка"
+    assert pipeline.plural(12, "карточка", "карточки", "карточек") == "12 карточек"
+    assert pipeline.plural(23, "карточка", "карточки", "карточек") == "23 карточки"

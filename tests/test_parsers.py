@@ -222,3 +222,18 @@ def test_bugs_found_on_live_scenarios():
     assert categories.fits_query("Сыр «Булка копченая»", q)
     assert not pipeline.is_relevant({"name": "ООО ЛД Сиверс", "products": ["Инвертный сироп"]}, "замороженные овощи")
     assert not categories.fits_query("Estrudo Siberia (Говядина) для собак", "мясо говядина")
+
+
+def test_site_city_only_from_site_text():
+    d = website.parse_site("<html><head><title>Замороженные продукты оптом в Санкт-Петербурге</title></head></html>",
+                           "https://impice.ru/")
+    assert d["city"] == "Санкт-Петербург" and d["region"] == "Санкт-Петербург и ЛО"
+    d = website.parse_site("<html><head><title>Замороженные продукты оптом</title></head></html>", "https://x.ru/")
+    assert d["city"] == "" and d["region"] == ""
+
+
+def test_relevance_on_product_titles():
+    assert not pipeline.is_relevant({"name": "AGRO-BOX", "products": ["Пластиковые ящики молочные"]}, "молочная продукция")
+    assert pipeline.is_relevant({"name": "БИОТА", "products": [], "description": "Производитель кисломолочной продукции"}, "молочная продукция")
+    assert not pipeline.is_relevant({"name": "krd.mukomoloff.ru", "products": ["Мука оптом — купить в Краснодаре"],
+                                     "description": ""}, "молочная продукция")

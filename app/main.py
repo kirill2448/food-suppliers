@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import logging
 import os
+import re
 import io
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import categories, db, pipeline
 
@@ -32,10 +33,25 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Поиск поставщиков продуктов питания", version="1.0", lifespan=lifespan)
 
 
+def _clean(text: str) -> str:
+    """Убираем HTML и служебные символы: «мука <b>в/с</b> & %» → «мука в/с»."""
+    text = re.sub(r"<[^>]*>", " ", text or "")
+    text = re.sub(r"[^\w\s\-/.,«»]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 class SearchRequest(BaseModel):
     category: str = Field(..., min_length=2, max_length=80, examples=["мука"])
     city: str = Field("", max_length=60, examples=["Москва"])
     max_links: int = Field(12, ge=1, le=40)
+
+    @field_validator("category", "city")
+    @classmethod
+    def clean(cls, v: str, info):
+        v = _clean(v)
+        if info.field_name == "category" and len(v) < 2:
+            raise ValueError("запрос должен содержать хотя бы 2 буквы или цифры")
+        return v
 
 
 class NoteRequest(BaseModel):

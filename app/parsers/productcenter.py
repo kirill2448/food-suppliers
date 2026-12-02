@@ -125,6 +125,16 @@ def company_title(text: str) -> str:
     return ""
 
 
+def delivery_scope(text: str) -> str:
+    """Регион работы — только по явным формулировкам источника."""
+    t = text.lower()
+    if re.search(r"по\s+(всей\s+)?росси|любо[йм]\s+(город|регион|точк)|в\s+регионы\s+(рф|россии)|по\s+рф", t):
+        return "Россия + экспорт" if re.search(r"экспорт|снг|казахстан|беларус", t) else "Россия"
+    if re.search(r"экспорт|в\s+страны\s+снг", t):
+        return "Экспорт"
+    return ""
+
+
 def parse_catalog(html: str) -> list[str]:
     """Ссылки на карточки товаров/производителей со страницы каталога."""
     soup = BeautifulSoup(html, "html.parser")
@@ -210,7 +220,7 @@ def parse_card(html: str, url: str) -> dict:
         "certificates_text": "; ".join(certs),
         "has_documents": bool(certs),
         "delivery_text": "; ".join(delivery),
-        "delivery_scope": "Россия" if re.search(r"по\s+(всей\s+)?росси|любой\s+(город|регион)", text, re.I) else "",
+        "delivery_scope": delivery_scope(text),
         "extras": [],
         "warnings": warnings,
         "source_url": url,

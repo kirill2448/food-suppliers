@@ -11,7 +11,8 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import extract
+from . import extract, productcenter
+from .. import regions
 
 # Новостные и справочные порталы — не поставщики
 MEDIA_RE = re.compile(r"новост|журнал|статьи|все о рынке|аналитик|рейтинг|топ-\d|обзор|форум|википед|[сc]правочник|агрегатор|портал|^поставщики\s*\||маркетплейс|каталог поставщиков|доска объявлений|система выбора поставщиков|news|blog", re.I)
@@ -39,7 +40,14 @@ def parse_site(html: str, url: str) -> dict:
 
     price, unit = extract.find_price(text)
     moq = extract.find_moq(text)
+    # Город — только если сайт сам его называет (в заголовке или первых абзацах)
+    head = (title + " " + text[:1500]).lower().replace("ё", "е")
+    city = next((c.title() for c in regions.CITY_TO_REGION
+                 if re.search(r"(?<![а-я])" + regions.city_stem(c), head)), "")
     return {
+        "city": city,
+        "delivery_scope": productcenter.delivery_scope(text),
+        "region": regions.from_city(city) or "",
         "name": extract.clean_space(name)[:120],
         "website": f"{urlparse(url).scheme}://{urlparse(url).netloc}",
         "phones": phones[:4],
@@ -80,7 +88,7 @@ def merge(base: dict, site: dict) -> dict:
         merged["name"] = site["name"]
     for key in ("phones", "emails"):
         merged[key] = list(dict.fromkeys((merged.get(key) or []) + (site.get(key) or [])))[:4]
-    for key in ("inn", "moq_text", "website"):
+    for key in ("inn", "moq_text", "website", "city", "region", "delivery_scope"):
         if not merged.get(key) and site.get(key):
             merged[key] = site[key]
     if merged.get("moq_kg") is None and site.get("moq_kg") is not None:

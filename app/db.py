@@ -63,12 +63,30 @@ def upsert_many(items: list[dict]) -> list[str]:
     ids: list[str] = []
     with conn() as c:
         for s in items:
-            # Повторный сбор не плодит дубли: тот же ИНН — та же запись (заметки закупщика сохраняются)
+            # Повторный сбор не плодит дубли: тот же ИНН или тот же сайт — та же запись
+            # (заметки закупщика сохраняются, пустые поля дополняются, а не затираются)
+            row = None
             if s.get("inn"):
-                row = c.execute("SELECT id FROM suppliers WHERE json_extract(data, '$.inn') = ? AND id != ?",
+                row = c.execute("SELECT id, data FROM suppliers WHERE json_extract(data, '$.inn') = ? AND id != ?",
                                 (s["inn"], s["id"])).fetchone()
-                if row:
-                    s = {**s, "id": row["id"]}
+            host = _host(s.get("website"))
+            if not row and host:
+                for r in c.execute("SELECT id, data FROM suppliers WHERE id != ?", (s["id"],)):
+                    if _host(json.loads(r["data"]).get("website")) == host:
+                        row = r
+                        break
+            if row:
+                old = json.loads(row["data"])
+                s = {**s, **{k: v for k, v in old.items() if v not in (None, "", [], {}) and not s.get(k)},
+                     "id": row["id"]}
+                if str(s.get("found_via", "")) == "web" or s.get("name") == host:
+                    # результат с сайта не перезаписывает реквизиты карточки каталога, только дополняет контакты
+                    for k in ("name", "legal_name", "inn", "city", "region", "status", "source_url", "registered"):
+                        if old.get(k):
+                            s[k] = old[k]
+                    for k in ("phones", "emails"):
+                        s[k] = list(dict.fromkeys((old.get(k) or []) + (s.get(k) or [])))[:4]
+                    s["warnings"] = [w for w in s.get("warnings", []) if not w.startswith("Найден через поисковик")]
             old = c.execute("SELECT data FROM suppliers WHERE id = ?", (s["id"],)).fetchone()
             if old:  # повторный сбор: запросы, по которым находили поставщика, накапливаются
                 prev = json.loads(old["data"]).get("found_by") or []
@@ -81,6 +99,11 @@ def upsert_many(items: list[dict]) -> list[str]:
             )
             ids.append(s["id"])
     return ids
+
+
+def _host(url) -> str:
+    from urllib.parse import urlparse
+    return urlparse(url or "").netloc.lower().replace("www.", "")
 
 
 def list_suppliers() -> list[dict]:

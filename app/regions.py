@@ -50,3 +50,9 @@ def from_address(address: str) -> Optional[str]:
 
 def from_city(city: str) -> Optional[str]:
     return CITY_TO_REGION.get((city or "").strip().lower())
+
+
+def city_stem(city: str) -> str:
+    """«санкт-петербург» → «санкт-петербург», «москва» → «москв» (москве, москвы), «казань» → «казан»."""
+    c = city.lower().replace("ё", "е")
+    return re.escape(c[:-1] if c[-1] in "аяьй" else c)
