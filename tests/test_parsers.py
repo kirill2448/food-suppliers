@@ -204,3 +204,21 @@ def test_site_name_and_media_filter():
     media = website.parse_site("<html><head><title>Все о рынке зерна, муки, крупы в России</title></head></html>",
                                "https://zerno-news.ru/")
     assert media["is_media"]
+
+
+def test_bugs_found_on_live_scenarios():
+    from app import categories, regions
+    from app.parsers.extract import find_moq, valid_inn
+    # «Аривера»: «заказ от 20 000 рублей» не должно стать «20 000 т»
+    assert find_moq("мин. партия:\nоптом\nМинимальный заказ от 20 000 рублей.") == "20 000 рублей"
+    assert find_moq("Минимальный заказ небольшой, можно брать под конкретный заказ") is None
+    assert not valid_inn("1111") and not valid_inn("4564566565") and valid_inn("7743084941")
+    assert regions.from_address("Краснодарский край, Краснодар, ул. Онежская, 64") == "Краснодарский край"
+    assert regions.from_address("Московская область, Москва, ул. Кожевническая, 14") == "Москва и МО"
+    assert regions.from_address("Татарстан респ., Казань,") == "Татарстан"
+    q = "молочная продукция"
+    assert not categories.fits_query("Танки для молочной промышленности", q)
+    assert not categories.fits_query("Вишня замороженная без косточки", q)
+    assert categories.fits_query("Сыр «Булка копченая»", q)
+    assert not pipeline.is_relevant({"name": "ООО ЛД Сиверс", "products": ["Инвертный сироп"]}, "замороженные овощи")
+    assert not categories.fits_query("Estrudo Siberia (Говядина) для собак", "мясо говядина")

@@ -61,8 +61,8 @@ async def _run_job(job_id: int, req: SearchRequest):
     try:
         found = await pipeline.run(req.category, req.city, req.max_links,
                                    progress=lambda m: db.update_job(job_id, message=m))
-        db.upsert_many(found)
-        db.update_job(job_id, status="done", found=len(found))
+        ids = db.upsert_many(found)
+        db.update_job(job_id, status="done", found=len(found), result_ids=ids)
     except Exception as e:  # noqa: BLE001 — показываем пользователю причину
         db.update_job(job_id, status="error", message=f"Ошибка: {e}")
 
@@ -72,6 +72,12 @@ async def start_search(req: SearchRequest, bg: BackgroundTasks):
     job_id = db.create_job(req.category, req.city)
     bg.add_task(_run_job, job_id, req)
     return {"job_id": job_id}
+
+
+@app.get("/api/jobs")
+def jobs():
+    """История сборов — чтобы вернуться к результатам прошлых поисков."""
+    return {"jobs": db.list_jobs()}
 
 
 @app.get("/api/jobs/{job_id}")

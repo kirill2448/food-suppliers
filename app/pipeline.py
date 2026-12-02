@@ -9,7 +9,10 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from . import categories, scoring
+import re
+from datetime import date
+
+from . import categories, regions, scoring
 from .parsers import productcenter, search, website
 
 log = logging.getLogger("pipeline")
@@ -78,6 +81,13 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
     cards: list[str] = []
     sites: list[str] = []
 
+    cat_url = productcenter.catalog_url(category, city)
+    if cat_url and city:
+        html = await fetcher.get(cat_url)
+        found = productcenter.parse_catalog(html or "")
+        progress(f"Рубрика каталога по региону «{city}»: {len(found)} карточек")
+        cards += found
+
     queries = [f"{category} {city}".strip(), category] if city else [category]
     for q in queries:
         html = await fetcher.get(productcenter.search_url(q))
@@ -88,10 +98,6 @@ async def discover(fetcher: Fetcher, category: str, city: str, max_links: int,
         progress(f"Каталог ProductCenter, поиск «{q}»: {len(found)} карточек")
         cards += found
 
-    cat_url = productcenter.catalog_url(category, city)
-    if cat_url:
-        html = await fetcher.get(cat_url)
-        cards += productcenter.parse_catalog(html or "")
 
     for q in search.build_queries(category, city):
         html = await fetcher.get(search.ddg_url(q))
@@ -133,11 +139,42 @@ async def enrich_from_site(fetcher: Fetcher, supplier: dict) -> dict:
     return website.merge(supplier, data)
 
 
+def query_stems(query: str) -> list[str]:
+    words = [w for w in re.findall(r"[а-яёa-z0-9\-]+", query.lower().replace("ё", "е")) if len(w) > 2]
+    return [w[: max(4, len(w) - 2)] if len(w) > 5 else w for w in words]
+
+
+def is_relevant(s: dict, query: str) -> bool:
+    """Поиск каталога нечёткий: «замороженные овощи» может вернуть «инвертный сироп».
+    Оставляем карточку, если в товаре, названии или описании есть хотя бы половина слов запроса."""
+    stems = query_stems(query)
+    if not stems:
+        return True
+    hay = " ".join([s.get("name", ""), " ".join(s.get("products", [])), s.get("description", "")]).lower().replace("ё", "е")
+    hits = sum(1 for st in stems if st in hay)
+    if hits < (len(stems) + 1) // 2:
+        return False
+    # по категории проверяем товар и название, а не всё описание (там бывает «для молочной промышленности»)
+    goods = " ".join([s.get("name", ""), " ".join(s.get("products", []))])
+    return categories.fits_query(goods if s.get("products") else hay, query)
+
+
+def company_key(s: dict) -> str:
+    """ИНН, иначе домен сайта, иначе название+телефон (у карточек без ИНН и сайта)."""
+    if s.get("inn"):
+        return "inn:" + s["inn"]
+    host = urlparse(s.get("website") or "").netloc.replace("www.", "")
+    if host:
+        return "web:" + host
+    name = re.sub(r"[^а-яёa-z0-9]", "", (s.get("name") or "").lower())
+    return "name:" + name + ":" + "".join((s.get("phones") or [""])[:1])
+
+
 def dedupe(suppliers: list[dict]) -> list[dict]:
     """Склеиваем дубли по ИНН, затем по домену сайта."""
     seen: dict[str, dict] = {}
     for s in suppliers:
-        key = s.get("inn") or urlparse(s.get("website") or "").netloc.replace("www.", "") or s["id"]
+        key = company_key(s)
         if key in seen:
             base = seen[key]
             base["products"] = list(dict.fromkeys(base.get("products", []) + s.get("products", [])))[:8]
@@ -162,14 +199,31 @@ async def run(category: str, city: str = "", max_links: int = 12,
                      "и попробуйте более общий запрос (например, «мука» вместо «мука в/с 50 кг»)")
 
         results: list[dict] = []
-        for i, url in enumerate(cards, 1):
+        seen: set[str] = set()
+        fetched = skipped_irrelevant = 0
+        # Каталог часто выдаёт несколько товаров одной компании подряд: считаем лимит по компаниям,
+        # а не по карточкам, и не тратим запросы на повторы (но не больше 2×лимита загрузок)
+        for url in cards:
+            if len(seen) >= max_links or fetched >= max_links * 2:
+                break
             html = await fetcher.get(url)
+            fetched += 1
             if not html:
                 continue
             s = productcenter.parse_card(html, url)
+            if not is_relevant(s, category):
+                skipped_irrelevant += 1
+                continue
+            key = company_key(s)
+            if key in seen:
+                results.append(s)  # дубль склеится в dedupe: соберём товары компании в одну карточку
+                continue
+            seen.add(key)
             s = await enrich_from_site(fetcher, s)
             results.append(s)
-            progress(f"[{i}/{len(cards)}] {s.get('name') or url}")
+            progress(f"[{len(seen)}/{max_links}] {s.get('name') or url}")
+        if skipped_irrelevant:
+            progress(f"Отброшено нерелевантных карточек (нет слов из запроса в товаре и описании): {skipped_irrelevant}")
 
         for url in sites:
             if any(urlparse(r.get("website") or "").netloc == urlparse(url).netloc for r in results):
@@ -192,8 +246,12 @@ async def run(category: str, city: str = "", max_links: int = 12,
 
         for s in results:
             s.update(categories.normalize(s, query=category))
-            if city and not s.get("city"):
-                s["city"] = city
+            # Город и регион — только из источника. Город из запроса не приписываем:
+            # иначе сайт без адреса «оказался бы» в Москве.
+            if not s.get("region"):
+                s["region"] = regions.from_city(s.get("city", "")) or ""
+            s["collected_at"] = date.today().isoformat()
+            s.pop("description", None)
             if s.get("inn") and s.get("status") == "unknown":
                 s["status"] = "active"
             s["warnings"] = list(dict.fromkeys(s.get("warnings", [])))

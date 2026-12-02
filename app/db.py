@@ -39,6 +39,9 @@ def conn():
 def init(seed: bool = True) -> None:
     with conn() as c:
         c.executescript(SCHEMA)
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(jobs)")]
+        if "result_ids" not in cols:  # миграция базы предыдущей версии
+            c.execute("ALTER TABLE jobs ADD COLUMN result_ids TEXT DEFAULT '[]'")
         empty = c.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0] == 0
     if seed and empty and SEED_PATH.exists():
         upsert_many(json.loads(SEED_PATH.read_text("utf-8"))["suppliers"])
@@ -55,7 +58,9 @@ def _migrate_categories() -> None:
                 c.execute("UPDATE suppliers SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), row["id"]))
 
 
-def upsert_many(items: list[dict]) -> None:
+def upsert_many(items: list[dict]) -> list[str]:
+    """Сохраняет поставщиков, возвращает их итоговые id (с учётом слияния по ИНН)."""
+    ids: list[str] = []
     with conn() as c:
         for s in items:
             # Повторный сбор не плодит дубли: тот же ИНН — та же запись (заметки закупщика сохраняются)
@@ -64,12 +69,18 @@ def upsert_many(items: list[dict]) -> None:
                                 (s["inn"], s["id"])).fetchone()
                 if row:
                     s = {**s, "id": row["id"]}
+            old = c.execute("SELECT data FROM suppliers WHERE id = ?", (s["id"],)).fetchone()
+            if old:  # повторный сбор: запросы, по которым находили поставщика, накапливаются
+                prev = json.loads(old["data"]).get("found_by") or []
+                s = {**s, "found_by": list(dict.fromkeys(prev + (s.get("found_by") or [])))}
             s = scoring.apply(categories.normalize(s))
             c.execute(
                 "INSERT INTO suppliers(id, data, updated_at) VALUES(?,?,?) "
                 "ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
                 (s["id"], json.dumps(s, ensure_ascii=False), time.time()),
             )
+            ids.append(s["id"])
+    return ids
 
 
 def list_suppliers() -> list[dict]:
@@ -101,14 +112,24 @@ def create_job(category: str, city: str) -> int:
         return cur.lastrowid
 
 
-def update_job(job_id: int, status: str | None = None, message: str | None = None, found: int | None = None):
+def update_job(job_id: int, status: str | None = None, message: str | None = None, found: int | None = None,
+               result_ids: list | None = None):
     with conn() as c:
         row = c.execute("SELECT log FROM jobs WHERE id=?", (job_id,)).fetchone()
         log = json.loads(row["log"]) if row else []
         if message:
             log.append(message)
-        c.execute("UPDATE jobs SET status=COALESCE(?, status), log=?, found=COALESCE(?, found) WHERE id=?",
-                  (status, json.dumps(log, ensure_ascii=False), found, job_id))
+        c.execute("UPDATE jobs SET status=COALESCE(?, status), log=?, found=COALESCE(?, found), "
+                  "result_ids=COALESCE(?, result_ids) WHERE id=?",
+                  (status, json.dumps(log, ensure_ascii=False), found,
+                   json.dumps(result_ids) if result_ids is not None else None, job_id))
+
+
+def list_jobs(limit: int = 10) -> list[dict]:
+    with conn() as c:
+        rows = c.execute("SELECT id, category, city, status, found, created_at FROM jobs ORDER BY id DESC LIMIT ?",
+                         (limit,)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def get_job(job_id: int) -> dict | None:
@@ -118,4 +139,5 @@ def get_job(job_id: int) -> dict | None:
         return None
     d = dict(row)
     d["log"] = json.loads(d["log"])
+    d["result_ids"] = json.loads(d.get("result_ids") or "[]")
     return d

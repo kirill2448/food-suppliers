@@ -16,6 +16,9 @@ DDG_URL = "https://html.duckduckgo.com/html/"
 SKIP_DOMAINS = (
     "yandex.", "google.", "avito.ru", "hh.ru", "wikipedia.org", "youtube.com", "vk.com",
     "ozon.ru", "wildberries.ru", "market.yandex", "2gis.", "pulscen.ru", "tiu.ru", "dzen.ru",
+    # справочники организаций и доски объявлений: это не поставщики
+    "jsprav.ru", "yopt.org", "rusprofile.ru", "list-org.com", "zoon.ru", "yell.ru", "orgpage.ru",
+    "spark-interfax.ru", "checko.ru", "flagma.", "blizko.ru", "satu.kz", "b2b-center.ru", "foodsuppliers.ru", "fis.ru",
 )
 
 

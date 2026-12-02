@@ -18,7 +18,8 @@ URL_RE = re.compile(r"\b(?:https?://)?(?:www\.)?([a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.
 
 MOQ_PATTERNS = [
     re.compile(r"мин(?:\.|имальн\w*)\s*(?:партия|заказ|объ[её]м\w*)\s*[:\-–]?\s*([^\n.;]{1,60})", re.I),
-    re.compile(r"(?:оптом|заказ|партия|отгрузка)\s+от\s+(\d[\d\s.,]*\s*(?:кг|т(?:онн\w*)?|шт|руб\w*|₽|р\.?|мешк\w*|короб\w*))", re.I),
+    # число — без переносов строк; единица — целым словом («т» не должна совпасть с «тыс.», «товар»)
+    re.compile(r"(?:оптом|заказ\w*|партия|отгрузк\w*)\s+от\s+(\d[\d \u00a0.,]*\s?(?:кг|т|тонн\w*|шт\w*|руб\w*|₽|р\.|мешк\w*|короб\w*)(?![а-яё]))", re.I),
 ]
 PRICE_PATTERNS = [
     re.compile(r"[Цц]ена\s+от\s+(\d[\d\s]*(?:[.,]\d+)?)\s*(₽|руб\w*|р\.)?(?:\s*/\s*(кг|л|шт|т))?"),
@@ -77,12 +78,26 @@ def find_inn(text: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
+def valid_inn(inn: str) -> bool:
+    """Контрольные цифры ИНН (алгоритм ФНС): отсекает заглушки вроде «1111» и опечатки."""
+    if not inn or not inn.isdigit() or len(inn) not in (10, 12):
+        return False
+    d = [int(c) for c in inn]
+    def check(weights):
+        return sum(w * x for w, x in zip(weights, d)) % 11 % 10
+    if len(inn) == 10:
+        return check([2, 4, 10, 3, 5, 9, 4, 6, 8]) == d[9]
+    return (check([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) == d[10]
+            and check([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) == d[11])
+
+
 def find_moq(text: str) -> Optional[str]:
     for pat in MOQ_PATTERNS:
         m = pat.search(text)
         if m:
             val = clean_space(m.group(1)).rstrip(",")
-            if val and val.lower() not in {"оптом"}:
+            # «оптом», «небольшой, можно брать…» — не объём: берём только значения с числом
+            if val and re.search(r"\d", val):
                 return val
     return None
 
@@ -91,7 +106,7 @@ def moq_to_kg(moq: Optional[str]) -> Optional[float]:
     """Переводит «от 500 кг» / «20 тонн» в килограммы; иначе None."""
     if not moq:
         return None
-    m = re.search(r"(\d[\d\s]*(?:[.,]\d+)?)\s*(кг|т\b|тонн\w*)", moq, re.I)
+    m = re.search(r"(\d[\d \u00a0]*(?:[.,]\d+)?)\s?(кг|т|тонн\w*)(?![а-яё])", moq, re.I)
     if not m:
         return None
     num = float(m.group(1).replace(" ", "").replace(",", "."))

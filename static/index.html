@@ -141,6 +141,7 @@ pre.mail{white-space:pre-wrap;background:#f6f5f1;border-radius:10px;padding:12px
     <div class="d" id="liveDesc"></div>
     <button class="btn primary" id="liveBtn" onclick="startLive()">Запустить сбор</button>
     <div class="log" id="log"></div>
+    <div class="src" id="history" style="width:100%"></div>
   </section>
 
   <div class="summary" id="summary"></div>
@@ -196,7 +197,7 @@ async function load(){
     ? "Сервис найдёт карточки производителей в каталоге ProductCenter и сайты оптовиков через поисковик, зайдёт на сайты за контактами, ценами, мин. партией и документами. Берёт категорию и город из фильтров выше."
     : "Это демо-версия без сервера: показаны " + state.data.length + " поставщиков, которых парсер уже собрал из открытых источников. Сбор новых работает в полной версии (FastAPI backend) — запуск одной командой, см. README в репозитории.";
   if(!state.api) $("liveBtn").style.display = "none";
-  fillSelects(); render();
+  fillSelects(); render(); loadJobs();
 }
 
 function fillSelects(){
@@ -223,6 +224,7 @@ function matches(s){
   if($("fDocs").checked && !s.has_documents) return false;
   if($("fDead").checked && s.status === "liquidated") return false;
   if($("fMine").checked && s.stage === "new" && !s.note) return false;
+  if(state.onlyIds && !state.onlyIds.has(s.id)) return false;
   return true;
 }
 // Поиск: отрезаем окончание («курица» → «куриц») и раскрываем синонимы закупщика
@@ -278,7 +280,7 @@ function card(s){
       <button class="score" style="--p:${s.score};--c:${scoreColor(s.score)}" onclick="openScore('${esc(s.id)}')" title="Из чего сложилась оценка"><span>${s.score}</span></button>
       <div style="min-width:0;flex:1">
         <div class="name">${esc(s.name)}</div>
-        <div class="meta">${esc(s.city)}${s.region && !s.region.startsWith(s.city) ? ", "+esc(s.region) : ""}${s.legal_name ? " · "+esc(s.legal_name) : ""}${s.inn ? " · ИНН "+esc(s.inn) : ""}</div>
+        <div class="meta">${s.city || s.region ? esc(s.city) + (s.region && !s.region.startsWith(s.city) ? (s.city ? ", " : "") + esc(s.region) : "") : '<span class="na">город не указан в источнике</span>'}${s.legal_name ? " · "+esc(s.legal_name) : ""}${s.inn ? " · ИНН "+esc(s.inn) : ""}</div>
       </div>
     </div>
     <div class="chips">${(s.categories||[]).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}
@@ -296,7 +298,7 @@ function card(s){
       <div class="spacer"></div>
       ${!dead ? `<button class="btn sm" onclick="openRequest('${esc(s.id)}')">Запросить КП</button>`:""}
       <textarea placeholder="Заметка: договорённости, цены из КП, впечатления…" onchange="setNote('${esc(s.id)}', this.value)">${esc(s.note)}</textarea>
-      <div class="src">${(s.found_by||[]).length ? `Найден по запросу: ${esc(s.found_by.join(", "))} · ` : ""}Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
+      <div class="src">${(s.found_by||[]).length ? `Найден по запросу: ${esc(s.found_by.join(", "))} · ` : ""}${s.collected_at ? `Данные от ${esc(fmtDate(s.collected_at))}${stale(s) ? ' <b style="color:var(--warn)">— устарели, перепроверьте</b>' : ""} · ` : ""}Источник: <a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc((s.source_url||"").replace(/^https?:\/\//,"").slice(0,60))}</a></div>
     </div>
   </article>`;
 }
@@ -305,7 +307,8 @@ function render(){
   const list = sorted(state.data.filter(matches));
   const dead = state.data.filter(s => s.status === "liquidated").length;
   const withPrice = list.filter(s => s.price_from != null).length;
-  $("summary").innerHTML = `Найдено <b>${list.length}</b> из ${state.data.length} · с ценой: ${withPrice} · с документами: ${list.filter(s=>s.has_documents).length}` +
+  const jobNote = state.onlyIds ? `Результаты сбора «${esc(state.onlyLabel)}» · <a href="#" onclick="showJob(null);return false">показать всех</a> · ` : "";
+  $("summary").innerHTML = jobNote + `Найдено <b>${list.length}</b> из ${state.data.length} · с ценой: ${withPrice} · с документами: ${list.filter(s=>s.has_documents).length}` +
     (dead && $("fDead").checked ? ` · скрыто ликвидированных: ${dead}` : "");
   // Сколько подходящих поставщиков отсекает только фильтр региона
   const reg = $("region").value;
@@ -319,6 +322,23 @@ function render(){
   updateCbar();
 }
 
+const fmtDate = d => d.split("-").reverse().join(".");
+const stale = s => s.collected_at && (Date.now() - new Date(s.collected_at)) / 864e5 > 180;  // старше полугода
+function showJob(j){
+  state.onlyIds = j && j.result_ids && j.result_ids.length ? new Set(j.result_ids) : null;
+  state.onlyLabel = j ? [j.category, j.city].filter(Boolean).join(", ") : "";
+  render();
+}
+async function loadJobs(){
+  if(!state.api) return;
+  try{
+    const {jobs} = await (await fetch("api/jobs")).json();
+    const done = jobs.filter(j => j.status === "done" && j.found);
+    $("history").innerHTML = done.length ? "Прошлые сборы: " + done.slice(0,6).map(j =>
+      `<a href="#" onclick="openJob(${j.id});return false">${esc(j.category)}${j.city ? ", "+esc(j.city) : ""} (${j.found})</a>`).join(" · ") : "";
+  }catch(e){}
+}
+async function openJob(id){ const j = await (await fetch(`api/jobs/${id}`)).json(); state.data = (await (await fetch("api/suppliers")).json()).suppliers; showJob(j); }
 function pickCat(c){ $("q").value=""; $("region").value=""; $("cat").value=c; render(); }
 async function persist(id){
   const s = state.data.find(x => x.id === id);
@@ -468,16 +488,31 @@ async function copyCsv(btn){
 async function startLive(){
   const category = $("q").value.trim() || $("cat").value;
   if(!category){ alertBox("Введите, что ищем (например «мука» или «упаковка дой-пак»), и при необходимости выберите регион."); return; }
-  const city = Object.entries(REGION_OF).find(([,r]) => r === $("region").value)?.[0] || "";
+  const reg = $("region").value;
+  const city = Object.entries(REGION_OF).find(([,r]) => r === reg)?.[0] || reg.replace(/ обл\.$| край$/,"");
+  if(category.length > 80){ alertBox("Слишком длинный запрос: сформулируйте его короче (до 80 символов), например «мука в/с» вместо полного описания."); return; }
   $("liveBtn").disabled = true; $("log").style.display = "block"; $("log").textContent = "Запускаю…\n";
-  const {job_id} = await (await fetch("api/search", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({category, city})})).json();
+  let job_id;
+  try{
+    const r = await fetch("api/search", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({category, city})});
+    if(!r.ok) throw new Error(r.status === 422 ? "запрос не прошёл проверку (длина 2–80 символов)" : "сервер ответил " + r.status);
+    job_id = (await r.json()).job_id;
+  }catch(e){
+    $("log").textContent = "Не удалось запустить сбор: " + e.message; $("liveBtn").disabled = false; return;
+  }
   const poll = async () => {
-    const j = await (await fetch(`api/jobs/${job_id}`)).json();
+    let j;
+    try{ j = await (await fetch(`api/jobs/${job_id}`)).json(); }
+    catch(e){ $("log").textContent += "\nНет связи с сервером, повторяю…"; setTimeout(poll, 3000); return; }
     $("log").textContent = j.log.join("\n"); $("log").scrollTop = 1e6;
     if(j.status === "running"){ setTimeout(poll, 1500); return; }
     $("liveBtn").disabled = false;
     state.data = (await (await fetch("api/suppliers")).json()).suppliers;
-    fillSelects(); render();
+    fillSelects();
+    // Показываем именно то, что нашёл этот сбор (фильтры по региону сбрасываем: город уже учтён в поиске)
+    $("q").value = ""; $("cat").value = ""; $("region").value = "";
+    showJob(j);
+    loadJobs();
   };
   poll();
 }

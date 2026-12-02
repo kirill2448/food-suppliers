@@ -13,6 +13,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from . import extract
+from .. import regions
 
 BASE = "https://productcenter.ru"
 CARD_RE = re.compile(r"^/(products|producers)/(\d+)/[\w\-]+/?$")
@@ -173,9 +174,12 @@ def parse_card(html: str, url: str) -> dict:
             reg = f"{d.group(3)}-{d.group(2)}-{d.group(1)}"
 
     warnings = []
+    if inn and not extract.valid_inn(inn):
+        warnings.append(f"ИНН в карточке некорректен ({inn}) — реквизиты не подтверждены")
+        inn = None
     if liquidation:
         warnings.append(f"ФНС/каталог: {liquidation}")
-    if not inn:
+    if not inn and not any("ИНН" in w for w in warnings):
         warnings.append("В карточке нет ИНН — проверить юрлицо")
 
     certs = extract.find_certificates(text)
@@ -192,7 +196,8 @@ def parse_card(html: str, url: str) -> dict:
         "categories": [],
         "products": [title] if m_id and m_id.group(1) == "products" else [],
         "city": city_m.group(1) if city_m else "",
-        "region": "",
+        "region": regions.from_address(fields["address"] or "") or regions.from_city(city_m.group(1) if city_m else "") or "",
+        "description": extract.clean_space(text[:600]),
         "address": fields["address"] or "",
         "phones": phones,
         "emails": emails,

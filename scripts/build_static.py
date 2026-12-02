@@ -14,7 +14,8 @@ TODAY = date(2026, 12, 2)  # дата сбора — чтобы «возраст
 data_path = ROOT / "static" / "data" / "suppliers.json"
 data = json.loads(data_path.read_text("utf-8"))
 data["categories"] = categories.ALL
-data["suppliers"] = [scoring.apply(categories.normalize(s), TODAY) for s in data["suppliers"]]
+data["suppliers"] = [scoring.apply(categories.normalize({**s, "collected_at": s.get("collected_at") or data["collected_at"]}), TODAY)
+                     for s in data["suppliers"]]
 data_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
 
 html = (ROOT / "static" / "index.html").read_text("utf-8")
